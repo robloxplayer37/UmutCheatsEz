@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Fly & Legit Farm Fixed]
+-- -UmutCheatsEz!- [Fluent UI Edition - Clean Unload & Fixed Fly]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -86,13 +86,6 @@ local function clearBlurEffects()
 end
 
 clearBlurEffects()
-Lighting.ChildAdded:Connect(function(child)
-	if child:IsA("BlurEffect") or child:IsA("DepthOfFieldEffect") then
-		task.wait()
-		child.Enabled = false
-		child:Destroy()
-	end
-end)
 
 -- FOV Çemberi
 local fovCircle = nil
@@ -106,19 +99,43 @@ pcall(function()
 	fovCircle.Visible = false
 end)
 
--- --- YENİLENMİŞ UÇUŞ (FLY) TOGGLE ---
+-- --- FLY SYSTEM (BodyVelocity + Dynamic Gyro) ---
+local flyGyro, flyVelocity
+
+local function disableFly()
+	flyActive = false
+	if flyGyro then flyGyro:Destroy() flyGyro = nil end
+	if flyVelocity then flyVelocity:Destroy() flyVelocity = nil end
+	if character and character:FindFirstChildOfClass("Humanoid") then
+		character:FindFirstChildOfClass("Humanoid").PlatformStand = false
+	end
+end
+
 local function toggleFly()
 	if not isFlyEnabled then return end
-	flyActive = not flyActive
-	
 	character = player.Character or player.CharacterAdded:Wait()
-	humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	local hum = character:FindFirstChildOfClass("Humanoid")
 	
-	if humanoid then
+	if hrp and hum then
 		if flyActive then
-			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			disableFly()
 		else
-			humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+			flyActive = true
+			hum.PlatformStand = true
+
+			flyGyro = Instance.new("BodyGyro")
+			flyGyro.Name = "UmutFlyGyro"
+			flyGyro.P = 9e4
+			flyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+			flyGyro.cframe = hrp.CFrame
+			flyGyro.Parent = hrp
+
+			flyVelocity = Instance.new("BodyVelocity")
+			flyVelocity.Name = "UmutFlyVelocity"
+			flyVelocity.velocity = Vector3.new(0,0,0)
+			flyVelocity.maxForce = Vector3.new(9e9, 9e9, 9e9)
+			flyVelocity.Parent = hrp
 		end
 	end
 end
@@ -189,10 +206,6 @@ Tabs.Main:AddButton({
 				end
 			end
 
-			if not targetCFrame and selectedTpPlayer.Character then
-				pcall(function() targetCFrame = selectedTpPlayer.Character:GetPivot() end)
-			end
-
 			if targetCFrame and myRoot then
 				myRoot.CFrame = targetCFrame * CFrame.new(0, 5, 0)
 			else
@@ -218,7 +231,7 @@ Tabs.Main:AddToggle("FlyToggle", {
 	Callback = function(Value)
 		isFlyEnabled = Value
 		if not Value and flyActive then
-			toggleFly()
+			disableFly()
 		end
 	end
 })
@@ -509,13 +522,86 @@ Tabs.BaB:AddSlider("BabWaitSlider", {
 	end
 })
 
+-- --- VISUALS ESP CACHE ENGINE ---
+local espCache = {}
+
+local function createEspDrawings(targetPlayer)
+	local drawings = {
+		box = Drawing.new("Square"),
+		line = Drawing.new("Line"),
+		name = Drawing.new("Text")
+	}
+
+	drawings.box.Thickness = 1.5
+	drawings.box.Filled = false
+	drawings.box.Visible = false
+
+	drawings.line.Thickness = 1
+	drawings.line.Visible = false
+
+	drawings.name.Size = 13
+	drawings.name.Center = true
+	drawings.name.Outline = true
+	drawings.name.Visible = false
+
+	espCache[targetPlayer] = drawings
+end
+
+local function removeEspDrawings(targetPlayer)
+	if espCache[targetPlayer] then
+		pcall(function()
+			espCache[targetPlayer].box:Remove()
+			espCache[targetPlayer].line:Remove()
+			espCache[targetPlayer].name:Remove()
+		end)
+		espCache[targetPlayer] = nil
+	end
+end
+
+-- --- UNLOAD & CLEANUP FUNCTION (BÜTÜN İZLERİ SİLER) ---
+local function unloadCheat()
+	_G._UmutsRunning = false
+	disableFly()
+
+	-- 1. ESP Çizimlerini Temizle
+	for p, _ in pairs(espCache) do
+		removeEspDrawings(p)
+	end
+
+	-- 2. Chams Temizle
+	for _, p in pairs(Players:GetPlayers()) do
+		if p.Character and p.Character:FindFirstChild("ChamsHighlight") then
+			p.Character.ChamsHighlight:Destroy()
+		end
+	end
+
+	-- 3. FOV & Aimbot Circle Temizle
+	if fovCircle then fovCircle:Remove() end
+	camera.FieldOfView = 70
+
+	-- 4. Lightining & Fullbright Temizle
+	pcall(function()
+		Lighting.Ambient = origAmbient
+		Lighting.OutdoorAmbient = origOutdoorAmbient
+		Lighting.Brightness = origBrightness
+		Lighting.ClockTime = origClockTime
+	end)
+
+	-- 5. Humanoid Hız & Rotasyon Sıfırla
+	if humanoid then
+		humanoid.WalkSpeed = 16
+		humanoid.JumpPower = 50
+		humanoid.AutoRotate = true
+	end
+
+	Fluent:Destroy()
+end
+
 -- --- AYARLAR TAB ---
 Tabs.Settings:AddButton({
-	Title = "Unload Menu",
+	Title = "Unload Menu (Her Şeyi Kapat)",
 	Callback = function()
-		_G._UmutsRunning = false
-		if fovCircle then fovCircle:Remove() end
-		Fluent:Destroy()
+		unloadCheat()
 	end
 })
 
@@ -554,10 +640,31 @@ end)
 player.CharacterAdded:Connect(function(newChar)
 	character = newChar 
 	humanoid = newChar:WaitForChild("Humanoid", 10) 
-	flyActive = false
+	disableFly()
 end)
 
--- --- MM2 LEGIT COIN FARM ENGINE (YUMUŞAK YÜRÜME / TWEEN TP) ---
+-- --- FLY MOTORU (Kamera Yönlü Pürüzsüz Uçuş) ---
+RunService.RenderStepped:Connect(function()
+	if _G._UmutsRunning and flyActive and character and character:FindFirstChild("HumanoidRootPart") then
+		local hrp = character.HumanoidRootPart
+		if flyGyro and flyVelocity then
+			flyGyro.cframe = camera.CFrame
+			
+			local moveDir = Vector3.new()
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - camera.CFrame.RightVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+			
+			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0) -- Yerçekimini sıfırla
+			flyVelocity.velocity = moveDir * flySpeed
+		end
+	end
+end)
+
+-- --- MM2 LEGIT COIN FARM ENGINE ---
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.3)
@@ -567,7 +674,6 @@ task.spawn(function()
 				local closestCoin = nil
 				local minDistance = math.huge
 
-				-- MM2 Haritasındaki Coin / CoinContainer Yapılarını Bulma
 				for _, obj in pairs(Workspace:GetDescendants()) do
 					if (obj.Name == "Coin" or obj.Name == "CoinContainer" or obj.Name == "CoinVisual") and obj:IsA("BasePart") then
 						local dist = (hrp.Position - obj.Position).Magnitude
@@ -579,7 +685,7 @@ task.spawn(function()
 				end
 
 				if closestCoin then
-					local moveTime = math.clamp(minDistance / 35, 0.2, 1.2) -- Mesafeye göre yumuşak hız
+					local moveTime = math.clamp(minDistance / 35, 0.2, 1.2)
 					local tweenInfo = TweenInfo.new(moveTime, Enum.EasingStyle.Linear)
 					local tween = TweenService:Create(hrp, tweenInfo, {CFrame = closestCoin.CFrame})
 					tween:Play()
@@ -632,23 +738,10 @@ task.spawn(function()
 						if targetChestPart then
 							hrp.CFrame = targetChestPart.CFrame + Vector3.new(0, 3, 0)
 							task.wait(4)
-						else
-							if endFolder:FindFirstChild("Part") then
-								hrp.CFrame = endFolder.Part.CFrame + Vector3.new(0, 10, 0)
-								task.wait(4)
-							end
 						end
 					end
 				end
-				
-				if not isBabAutoFarmEnabled and hrp:FindFirstChild("BaBAntiFall") then
-					hrp.BaBAntiFall:Destroy()
-				end
 			end)
-		else
-			if character and character:FindFirstChild("HumanoidRootPart") and character.HumanoidRootPart:FindFirstChild("BaBAntiFall") then
-				character.HumanoidRootPart.BaBAntiFall:Destroy()
-			end
 		end
 	end
 end)
@@ -660,21 +753,15 @@ local function getMM2Role(targetPlayer)
 	local backpack = targetPlayer:FindFirstChild("Backpack")
 
 	local hasKnife = (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife"))
-	if hasKnife then
-		return "MURDERER", Color3.fromRGB(255, 0, 0)
-	end
+	if hasKnife then return "MURDERER", Color3.fromRGB(255, 0, 0) end
 
 	local hasGun = (char and char:FindFirstChild("Gun")) or (backpack and backpack:FindFirstChild("Gun"))
-	if hasGun then
-		return "SHERIFF", Color3.fromRGB(0, 150, 255)
-	end
+	if hasGun then return "SHERIFF", Color3.fromRGB(0, 150, 255) end
 
 	return "Innocent", Color3.fromRGB(0, 255, 0)
 end
 
 -- --- BAĞIMSIZ ÖZELLİK MOTORLARI ---
-
--- 1. SPEED ENGINE
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.1)
@@ -686,7 +773,6 @@ task.spawn(function()
 	end
 end)
 
--- 2. NOCLIP ENGINE
 RunService.Stepped:Connect(function()
 	if _G._UmutsRunning and (isNoclipEnabled or isBabAutoFarmEnabled or flyActive) and character then
 		for _, part in pairs(character:GetDescendants()) do
@@ -697,7 +783,6 @@ RunService.Stepped:Connect(function()
 	end
 end)
 
--- 3. SPINBOT ENGINE
 RunService.RenderStepped:Connect(function(deltaTime)
 	if _G._UmutsRunning and isSpinEnabled and character and character:FindFirstChild("HumanoidRootPart") and humanoid then
 		humanoid.AutoRotate = false
@@ -706,29 +791,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 end)
 
--- 4. YENİ PÜRÜZSÜZ FLY MOTORU (CFrame Dynamic Fly)
-RunService.RenderStepped:Connect(function(deltaTime)
-	if _G._UmutsRunning and flyActive and character and character:FindFirstChild("HumanoidRootPart") then
-		local hrp = character.HumanoidRootPart
-		local moveVector = Vector3.new()
-
-		if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveVector = moveVector + camera.CFrame.LookVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveVector = moveVector - camera.CFrame.LookVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVector = moveVector - camera.CFrame.RightVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveVector = moveVector + camera.CFrame.RightVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveVector = moveVector + Vector3.new(0, 1, 0) end
-		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveVector = moveVector - Vector3.new(0, 1, 0) end
-
-		if moveVector.Magnitude > 0 then
-			moveVector = moveVector.Unit
-		end
-
-		hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-		hrp.CFrame = hrp.CFrame + (moveVector * (flySpeed * deltaTime * 2))
-	end
-end)
-
--- 5. AIMBOT ENGINE
+-- AIMBOT
 local function getClosestTarget()
 	local bestTarget = nil
 	local shortestScore = math.huge
@@ -799,42 +862,7 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
--- 6. VISUALS ENGINE (ESP, Snaplines, Name ESP, MM2 Role ESP, Chams)
-local espCache = {}
-
-local function createEspDrawings(targetPlayer)
-	local drawings = {
-		box = Drawing.new("Square"),
-		line = Drawing.new("Line"),
-		name = Drawing.new("Text")
-	}
-
-	drawings.box.Thickness = 1.5
-	drawings.box.Filled = false
-	drawings.box.Visible = false
-
-	drawings.line.Thickness = 1
-	drawings.line.Visible = false
-
-	drawings.name.Size = 13
-	drawings.name.Center = true
-	drawings.name.Outline = true
-	drawings.name.Visible = false
-
-	espCache[targetPlayer] = drawings
-end
-
-local function removeEspDrawings(targetPlayer)
-	if espCache[targetPlayer] then
-		pcall(function()
-			espCache[targetPlayer].box:Remove()
-			espCache[targetPlayer].line:Remove()
-			espCache[targetPlayer].name:Remove()
-		end)
-		espCache[targetPlayer] = nil
-	end
-end
-
+-- VISUALS ENGINE
 RunService.RenderStepped:Connect(function()
 	if not _G._UmutsRunning then return end
 
@@ -868,7 +896,6 @@ RunService.RenderStepped:Connect(function()
 					local scale = 1000 / pos.Z
 					local boxWidth, boxHeight = 2.5 * scale, 4 * scale
 
-					-- 2D Box
 					if isEspBoxEnabled or isMM2EspEnabled then
 						d.box.Size = Vector2.new(boxWidth, boxHeight)
 						d.box.Position = Vector2.new(pos.X - boxWidth / 2, pos.Y - boxHeight / 2)
@@ -878,7 +905,6 @@ RunService.RenderStepped:Connect(function()
 						d.box.Visible = false
 					end
 
-					-- Snaplines
 					if isEspLinesEnabled then
 						d.line.From = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y)
 						d.line.To = Vector2.new(pos.X, pos.Y)
@@ -888,7 +914,6 @@ RunService.RenderStepped:Connect(function()
 						d.line.Visible = false
 					end
 
-					-- Name ESP
 					if isNameEspEnabled or isMM2EspEnabled then
 						d.name.Position = Vector2.new(pos.X, pos.Y - boxHeight / 2 - 15)
 						d.name.Text = p.DisplayName .. roleText
@@ -898,7 +923,6 @@ RunService.RenderStepped:Connect(function()
 						d.name.Visible = false
 					end
 
-					-- Wallhack Chams
 					if isChamsEnabled then
 						if not p.Character:FindFirstChild("ChamsHighlight") then
 							local hl = Instance.new("Highlight")
@@ -931,7 +955,7 @@ end)
 
 Players.PlayerRemoving:Connect(removeEspDrawings)
 
--- 7. LIGHTING ENGINE
+-- LIGHTING ENGINE
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.5)
