@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Clean Load & Fly Bug Fixed]
+-- -UmutCheatsEz!- [Fluent UI Edition - Visuals Motoru Tamamen Düzeltildi]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local camera = Workspace.CurrentCamera
 local character = player.Character or player.CharacterAdded:Wait()
 local humanoid = character:WaitForChild("Humanoid", 10)
 
--- --- DEĞİŞKENLER VE AYARLAR (HEPSİ KAPALI BAŞLAR) ---
+-- --- DEĞİŞKENLER VE AYARLAR ---
 local currentSpeed = 16
 local currentJump = 50
 local isInfJumpEnabled = false
@@ -23,7 +23,6 @@ local isEspBoxEnabled = false
 local isEspLinesEnabled = false   
 local espColorMode = "Kırmızı" 
 local isChamsEnabled = false      
-local rainbowHue = 0
 local isMM2EspEnabled = false 
 local isNameEspEnabled = false 
 local customCameraFov = 70
@@ -63,7 +62,6 @@ local origBrightness = Lighting.Brightness
 local origClockTime = Lighting.ClockTime
 
 _G._UmutsRunning = true
-
 local accentColor = Color3.fromRGB(230, 0, 0) 
 
 task.wait(0.2)
@@ -98,7 +96,7 @@ pcall(function()
 	fovCircle.Visible = false
 end)
 
--- --- FLY SYSTEM (BUG-FREE ENGINE) ---
+-- --- FLY SYSTEM ---
 local flyGyro, flyVelocity
 
 local function disableFly()
@@ -136,7 +134,7 @@ local function toggleFly()
 		if flyActive then
 			disableFly()
 		else
-			disableFly() -- Önceki kalıntıları temizle
+			disableFly()
 			flyActive = true
 			hum.PlatformStand = true
 
@@ -319,7 +317,7 @@ Tabs.Player:AddToggle("NoclipToggle", {
 	end
 })
 
--- --- VISUALS TAB (TAMAMI SIFIR KAPALI) ---
+-- --- VISUALS TAB ---
 Tabs.Visuals:AddToggle("BoxESP", {
 	Title = "2D Box ESP",
 	Default = false,
@@ -346,7 +344,7 @@ Tabs.Visuals:AddDropdown("ESPColorDrop", {
 })
 
 Tabs.Visuals:AddToggle("ChamsToggle", {
-	Title = "Wallhack Chams",
+	Title = "Wallhack Chams (Görünen Katı Renk)",
 	Default = false,
 	Callback = function(Value)
 		isChamsEnabled = Value
@@ -559,10 +557,181 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- --- VISUALS RENDER MOTORU (REBUILT FOR GUARANTEED WORKING) ---
+local function getEspColor()
+	if espColorMode == "Yeşil" then return Color3.fromRGB(0, 255, 0)
+	elseif espColorMode == "Mavi" then return Color3.fromRGB(0, 150, 255)
+	elseif espColorMode == "Rengarenk" then return Color3.fromHSV((tick() % 2) / 2, 1, 1)
+	else return Color3.fromRGB(255, 0, 0) end
+end
+
+local function getMM2Role(targetPlayer)
+	if not targetPlayer then return "Innocent", Color3.fromRGB(0, 255, 0) end
+	local char = targetPlayer.Character
+	local backpack = targetPlayer:FindFirstChild("Backpack")
+
+	local hasKnife = (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife"))
+	if hasKnife then return "MURDERER", Color3.fromRGB(255, 0, 0) end
+
+	local hasGun = (char and char:FindFirstChild("Gun")) or (backpack and backpack:FindFirstChild("Gun"))
+	if hasGun then return "SHERIFF", Color3.fromRGB(0, 150, 255) end
+
+	return "Innocent", Color3.fromRGB(0, 255, 0)
+end
+
+local espObjects = {}
+
+local function createEspForPlayer(targetPlayer)
+	if espObjects[targetPlayer] then return end
+
+	local box = Drawing.new("Square")
+	box.Thickness = 1.5
+	box.Filled = false
+	box.Visible = false
+
+	local line = Drawing.new("Line")
+	line.Thickness = 1
+	line.Visible = false
+
+	local nameTag = Drawing.new("Text")
+	nameTag.Size = 14
+	nameTag.Center = true
+	nameTag.Outline = true
+	nameTag.Visible = false
+
+	espObjects[targetPlayer] = {Box = box, Line = line, NameTag = nameTag}
+end
+
+local function removeEspForPlayer(targetPlayer)
+	if espObjects[targetPlayer] then
+		pcall(function()
+			espObjects[targetPlayer].Box:Remove()
+			espObjects[targetPlayer].Line:Remove()
+			espObjects[targetPlayer].NameTag:Remove()
+		end)
+		espObjects[targetPlayer] = nil
+	end
+end
+
+for _, p in pairs(Players:GetPlayers()) do
+	if p ~= player then createEspForPlayer(p) end
+end
+
+Players.PlayerAdded:Connect(function(p)
+	if p ~= player then createEspForPlayer(p) end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+	removeEspForPlayer(p)
+end)
+
+-- DRAWING & CHAMS RENDER LOOP
+RunService.RenderStepped:Connect(function()
+	if not _G._UmutsRunning then return end
+
+	local mainColor = getEspColor()
+	local viewportSize = camera.ViewportSize
+
+	for targetPlayer, draws in pairs(espObjects) do
+		local char = targetPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+		if char and hrp and hum and hum.Health > 0 then
+			local hrpPos, onScreen = camera:WorldToViewportPoint(hrp.Position)
+
+			-- --- CHAMS SYSTEM ---
+			local chamHighlight = char:FindFirstChild("UmutChamHighlight")
+			if isChamsEnabled then
+				if not chamHighlight then
+					chamHighlight = Instance.new("Highlight")
+					chamHighlight.Name = "UmutChamHighlight"
+					chamHighlight.Parent = char
+				end
+				chamHighlight.Enabled = true
+				chamHighlight.FillColor = mainColor
+				chamHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+				chamHighlight.FillTransparency = 0.4
+				chamHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			else
+				if chamHighlight then chamHighlight.Enabled = false end
+			end
+
+			if onScreen then
+				local head = char:FindFirstChild("Head")
+				local headPos = head and camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0)) or hrpPos
+				local legPos = camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
+
+				local height = math.abs(headPos.Y - legPos.Y)
+				local width = height / 1.6
+
+				-- 2D BOX ESP
+				if isEspBoxEnabled then
+					draws.Box.Size = Vector2.new(width, height)
+					draws.Box.Position = Vector2.new(hrpPos.X - width / 2, hrpPos.Y - height / 2)
+					draws.Box.Color = mainColor
+					draws.Box.Visible = true
+				else
+					draws.Box.Visible = false
+				end
+
+				-- SNAPLINES ESP
+				if isEspLinesEnabled then
+					draws.Line.From = Vector2.new(viewportSize.X / 2, viewportSize.Y)
+					draws.Line.To = Vector2.new(hrpPos.X, hrpPos.Y)
+					draws.Line.Color = mainColor
+					draws.Line.Visible = true
+				else
+					draws.Line.Visible = false
+				end
+
+				-- NAME & MM2 ROLE ESP
+				if isNameEspEnabled or isMM2EspEnabled then
+					local textStr = ""
+					local textColor = mainColor
+
+					if isNameEspEnabled then
+						textStr = targetPlayer.Name
+					end
+
+					if isMM2EspEnabled then
+						local roleText, roleColor = getMM2Role(targetPlayer)
+						if isNameEspEnabled then
+							textStr = textStr .. " [" .. roleText .. "]"
+						else
+							textStr = roleText
+						end
+						textColor = roleColor
+					end
+
+					draws.NameTag.Text = textStr
+					draws.NameTag.Position = Vector2.new(hrpPos.X, hrpPos.Y - height / 2 - 18)
+					draws.NameTag.Color = textColor
+					draws.NameTag.Visible = true
+				else
+					draws.NameTag.Visible = false
+				end
+			else
+				draws.Box.Visible = false
+				draws.Line.Visible = false
+				draws.NameTag.Visible = false
+			end
+		else
+			draws.Box.Visible = false
+			draws.Line.Visible = false
+			draws.NameTag.Visible = false
+		end
+	end
+end)
+
 -- --- UNLOAD & CLEANUP FUNCTION ---
 local function unloadCheat()
 	_G._UmutsRunning = false
 	disableFly()
+
+	for p, _ in pairs(espObjects) do
+		removeEspForPlayer(p)
+	end
 
 	if fovCircle then fovCircle:Remove() end
 	camera.FieldOfView = 70
@@ -674,7 +843,7 @@ player.CharacterAdded:Connect(function(newChar)
 	disableFly()
 end)
 
--- --- FLY MOTORU (HIZ & TEMİZLEME MOTORU DÜZELTİLDİ) ---
+-- --- FLY MOTORU ---
 RunService.RenderStepped:Connect(function()
 	if _G._UmutsRunning and flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
 		local hrp = character.HumanoidRootPart
@@ -748,21 +917,6 @@ task.spawn(function()
 		end
 	end
 end)
-
--- --- MM2 ROLE DETECTOR HELPER ---
-local function getMM2Role(targetPlayer)
-	if not targetPlayer then return "Innocent", Color3.fromRGB(0, 255, 0) end
-	local char = targetPlayer.Character
-	local backpack = targetPlayer:FindFirstChild("Backpack")
-
-	local hasKnife = (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife"))
-	if hasKnife then return "MURDERER", Color3.fromRGB(255, 0, 0) end
-
-	local hasGun = (char and char:FindFirstChild("Gun")) or (backpack and backpack:FindFirstChild("Gun"))
-	if hasGun then return "SHERIFF", Color3.fromRGB(0, 150, 255) end
-
-	return "Innocent", Color3.fromRGB(0, 255, 0)
-end
 
 -- --- BAĞIMSIZ ÖZELLİK MOTORLARI ---
 task.spawn(function()
