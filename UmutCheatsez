@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Clean Unload & Fixed Fly]
+-- -UmutCheatsEz!- [Fluent UI Edition - Clean Unload, Fixed Fly & Menu Keybind]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -112,7 +112,11 @@ local function disableFly()
 end
 
 local function toggleFly()
-	if not isFlyEnabled then return end
+	if not isFlyEnabled then 
+		if flyActive then disableFly() end
+		return 
+	end
+	
 	character = player.Character or player.CharacterAdded:Wait()
 	local hrp = character:FindFirstChild("HumanoidRootPart")
 	local hum = character:FindFirstChildOfClass("Humanoid")
@@ -598,6 +602,15 @@ local function unloadCheat()
 end
 
 -- --- AYARLAR TAB ---
+Tabs.Settings:AddKeybind("MenuToggleKey", {
+	Title = "Menü Aç / Kapat Tuşu",
+	Mode = "Toggle",
+	Default = "RightControl",
+	Callback = function(Value)
+		Window:Minimize()
+	end
+})
+
 Tabs.Settings:AddButton({
 	Title = "Unload Menu (Her Şeyi Kapat)",
 	Callback = function()
@@ -645,7 +658,7 @@ end)
 
 -- --- FLY MOTORU (Kamera Yönlü Pürüzsüz Uçuş) ---
 RunService.RenderStepped:Connect(function()
-	if _G._UmutsRunning and flyActive and character and character:FindFirstChild("HumanoidRootPart") then
+	if _G._UmutsRunning and flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
 		local hrp = character.HumanoidRootPart
 		if flyGyro and flyVelocity then
 			flyGyro.cframe = camera.CFrame
@@ -658,7 +671,7 @@ RunService.RenderStepped:Connect(function()
 			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
 			
-			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0) -- Yerçekimini sıfırla
+			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
 			flyVelocity.velocity = moveDir * flySpeed
 		end
 	end
