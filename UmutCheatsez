@@ -54,7 +54,6 @@ local aimbotKey = Enum.UserInputType.MouseButton2
 local aimbotActive = false 
 local isTriggerbotEnabled = false 
 
-local isKillAllLoopEnabled = false
 local isAutoCoinEnabled = false 
 local isBabAutoFarmEnabled = false
 local babWaitTime = 2
@@ -99,9 +98,22 @@ pcall(function()
 	fovCircle.Visible = false
 end)
 
+local flyGyro = nil
+local flyVelocity = nil
+
 local function disableFly()
 	flyActive = false
+	if flyGyro then pcall(function() flyGyro:Destroy() end) flyGyro = nil end
+	if flyVelocity then pcall(function() flyVelocity:Destroy() end) flyVelocity = nil end
 	if character then
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for _, child in pairs(hrp:GetChildren()) do
+				if child.Name == "UmutFlyGyro" or child.Name == "UmutFlyVelocity" then
+					pcall(function() child:Destroy() end)
+				end
+			end
+		end
 		local hum = character:FindFirstChildOfClass("Humanoid")
 		if hum then hum.PlatformStand = false end
 	end
@@ -123,6 +135,19 @@ local function toggleFly()
 			disableFly()
 			flyActive = true
 			hum.PlatformStand = true
+
+			flyGyro = Instance.new("BodyGyro")
+			flyGyro.Name = "UmutFlyGyro"
+			flyGyro.P = 9e4
+			flyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+			flyGyro.cframe = hrp.CFrame
+			flyGyro.Parent = hrp
+
+			flyVelocity = Instance.new("BodyVelocity")
+			flyVelocity.Name = "UmutFlyVelocity"
+			flyVelocity.velocity = Vector3.new(0, 0, 0)
+			flyVelocity.maxForce = Vector3.new(9e9, 9e9, 9e9)
+			flyVelocity.Parent = hrp
 		end
 	end
 end
@@ -463,13 +488,15 @@ Tabs.MM2:AddToggle("MM2Coin", { Title = "Legit Coin Farm", Default = false, Call
 Tabs.MM2:AddButton({
 	Title = "Herkesi Yanina Cek (Bring All)",
 	Callback = function()
-		local myHrp = character and character:FindFirstChild("HumanoidRootPart")
+		local myChar = player.Character or player.CharacterAdded:Wait()
+		local myHrp = myChar:FindFirstChild("HumanoidRootPart")
 		if myHrp then
 			for _, v in pairs(Players:GetPlayers()) do
 				if v ~= player and v.Character and v.Character:FindFirstChild("HumanoidRootPart") then
 					v.Character.HumanoidRootPart.CFrame = myHrp.CFrame * CFrame.new(0, 0, -3)
 				end
 			end
+			Fluent:Notify({Title = "Basarili", Content = "Herkes yanina cekildi.", Duration = 3})
 		end
 	end
 })
@@ -698,30 +725,54 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	
 	if flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
 		local hrp = character.HumanoidRootPart
-		local moveDir = Vector3.new()
-		
-		if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - camera.CFrame.RightVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
-		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
-		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
-		
-		hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-		if moveDir.Magnitude > 0 then moveDir = moveDir.Unit end
-		
-		hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + camera.CFrame.LookVector)
-		hrp.CFrame = hrp.CFrame + (moveDir * flySpeed * deltaTime)
+		if flyGyro and flyVelocity and flyGyro.Parent and flyVelocity.Parent then
+			flyGyro.cframe = camera.CFrame
+			local moveDir = Vector3.new(0, 0, 0)
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - camera.CFrame.RightVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+			
+			if moveDir.Magnitude > 0 then
+				flyVelocity.velocity = moveDir.Unit * flySpeed
+			else
+				flyVelocity.velocity = Vector3.new(0, 0, 0)
+			end
+		else
+			disableFly()
+		end
 	elseif flyActive and not isFlyEnabled then
 		disableFly()
 	end
 end)
 
+task.spawn(function()
+	while _G._UmutsRunning do
+		task.wait(0.05)
+		if character then
+			local hum = character:FindFirstChildOfClass("Humanoid")
+			if hum and not flyActive then
+				if currentSpeed ~= 16 and hum.WalkSpeed ~= currentSpeed then
+					hum.WalkSpeed = currentSpeed
+				end
+				if currentJump ~= 50 then
+					hum.UseJumpPower = true
+					if hum.JumpPower ~= currentJump then
+						hum.JumpPower = currentJump
+					end
+				end
+			end
+		end
+	end
+end)
+
 RunService.Stepped:Connect(function()
 	if not _G._UmutsRunning then return end
-	if character and character:FindFirstChildOfClass("Humanoid") then
-		if isNoclipEnabled or (flyActive and isFlyEnabled) then
-			for _, part in pairs(character:GetChildren()) do
+	if character then
+		if isNoclipEnabled or (flyActive and isFlyEnabled) or isBabAutoFarmEnabled or isAutoCoinEnabled then
+			for _, part in pairs(character:GetDescendants()) do
 				if part:IsA("BasePart") then part.CanCollide = false end
 			end
 		end
