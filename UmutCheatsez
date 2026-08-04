@@ -44,7 +44,8 @@ local spinSpeed = 50
 local spinAngle = 0 
 
 local isAimbotEnabled = false
-local aimbotWallCheck = false
+local isAimbotAlwaysOn = false
+local aimbotWallCheck = true
 local aimbotSmoothness = 1 
 local aimbotFovRadius = 100
 local isAimbot360 = false 
@@ -183,10 +184,10 @@ local Tabs = {
 	Settings = Window:AddTab({ Title = "Ayarlar", Icon = "settings" })
 }
 
-local SpeedSlider, JumpSlider, FlySpeedSlider, SpinSpeedSlider
+local SpeedSlider, JumpSlider, FlySpeedSlider, SpinSpeedSlider, AimFOVSlider
 local UnsafeToggle, InfJumpToggle, FlyToggle, NoclipToggle
 local BoxEspToggle, LinesEspToggle, ChamsToggle, NameEspToggle
-local SpinToggle, AimbotToggle, Mm2EspToggle, Mm2CoinToggle, BabFarmToggle
+local SpinToggle, AimbotToggle, AlwaysOnToggle, WallCheckToggle, Mm2EspToggle, Mm2CoinToggle, BabFarmToggle
 
 local function updateSliderMax(slider, maxVal)
 	if slider then
@@ -247,6 +248,9 @@ Tabs.Settings:AddButton({
 			Chams = isChamsEnabled,
 			NameESP = isNameEspEnabled,
 			Aimbot = isAimbotEnabled,
+			AlwaysOn = isAimbotAlwaysOn,
+			WallCheck = aimbotWallCheck,
+			AimFOV = aimbotFovRadius,
 			Spin = isSpinEnabled,
 			SpinSpeed = spinSpeed,
 			FlySpeed = flySpeed,
@@ -290,6 +294,7 @@ Tabs.Settings:AddButton({
 				if JumpSlider and data.Jump then JumpSlider:SetValue(data.Jump) end
 				if FlySpeedSlider and data.FlySpeed then FlySpeedSlider:SetValue(data.FlySpeed) end
 				if SpinSpeedSlider and data.SpinSpeed then SpinSpeedSlider:SetValue(data.SpinSpeed) end
+				if AimFOVSlider and data.AimFOV then AimFOVSlider:SetValue(data.AimFOV) end
 				
 				if BoxEspToggle and data.BoxESP ~= nil then BoxEspToggle:SetValue(data.BoxESP) end
 				if LinesEspToggle and data.LinesESP ~= nil then LinesEspToggle:SetValue(data.LinesESP) end
@@ -298,6 +303,8 @@ Tabs.Settings:AddButton({
 				
 				if SpinToggle and data.Spin ~= nil then SpinToggle:SetValue(data.Spin) end
 				if AimbotToggle and data.Aimbot ~= nil then AimbotToggle:SetValue(data.Aimbot) end
+				if AlwaysOnToggle and data.AlwaysOn ~= nil then AlwaysOnToggle:SetValue(data.AlwaysOn) end
+				if WallCheckToggle and data.WallCheck ~= nil then WallCheckToggle:SetValue(data.WallCheck) end
 				if FlyToggle and data.Fly ~= nil then FlyToggle:SetValue(data.Fly) end
 				if InfJumpToggle and data.InfJump ~= nil then InfJumpToggle:SetValue(data.InfJump) end
 				if NoclipToggle and data.Noclip ~= nil then NoclipToggle:SetValue(data.Noclip) end
@@ -501,10 +508,11 @@ SpinSpeedSlider = Tabs.Mevlana:AddSlider("SpinSpeed", {
 })
 
 AimbotToggle = Tabs.Aimbot:AddToggle("AimbotMain", { Title = "Aimbot Master Switch", Default = false, Callback = function(Value) isAimbotEnabled = Value end })
+AlwaysOnToggle = Tabs.Aimbot:AddToggle("AlwaysOnAim", { Title = "Surekli Acik (Tusa Basmadan)", Default = false, Callback = function(Value) isAimbotAlwaysOn = Value end })
 Tabs.Aimbot:AddToggle("Triggerbot", { Title = "Triggerbot (Oto Ates)", Default = false, Callback = function(Value) isTriggerbotEnabled = Value end })
-Tabs.Aimbot:AddToggle("WallCheck", { Title = "Wall Check", Default = false, Callback = function(Value) aimbotWallCheck = Value end })
+WallCheckToggle = Tabs.Aimbot:AddToggle("WallCheck", { Title = "Wall Check", Default = true, Callback = function(Value) aimbotWallCheck = Value end })
 Tabs.Aimbot:AddSlider("SmoothSlider", { Title = "Aimbot Smoothness", Min = 1, Max = 30, Default = 1, Rounding = 0, Callback = function(Value) aimbotSmoothness = Value end })
-Tabs.Aimbot:AddSlider("AimFOVSlider", { Title = "Aimbot FOV / 360", Min = 30, Max = 500, Default = 100, Rounding = 0, Callback = function(Value) aimbotFovRadius = Value; if Value >= 500 then isAimbot360 = true if fovCircle then fovCircle.Visible = false end else isAimbot360 = false if fovCircle then fovCircle.Radius = Value end end end })
+AimFOVSlider = Tabs.Aimbot:AddSlider("AimFOVSlider", { Title = "Aimbot FOV / 360", Min = 30, Max = 360, Default = 100, Rounding = 0, Callback = function(Value) aimbotFovRadius = Value; if Value >= 360 then isAimbot360 = true if fovCircle then fovCircle.Visible = false end else isAimbot360 = false if fovCircle then fovCircle.Radius = Value end end end })
 Tabs.Aimbot:AddDropdown("AimPrioDrop", { Title = "Aimbot Oncelik Ayari", Values = {"Crosshair", "Distance", "Lowest HP"}, Default = 1, Callback = function(Value) aimbotPriority = Value end })
 Tabs.Aimbot:AddDropdown("AimPartDrop", { Title = "Aimbot Hedef Bolge", Values = {"Head", "HumanoidRootPart", "LeftFoot"}, Default = 1, Callback = function(Value) aimbotTargetPart = Value end })
 Tabs.Aimbot:AddDropdown("AimKeyDrop", { Title = "Aimbot Tusu (Keybind)", Values = {"Right Click", "Left Click", "E", "Q", "C", "F", "Shift"}, Default = 1, Callback = function(Value)
@@ -677,14 +685,22 @@ local function getAimbotTarget()
 				
 				local isVisible = true
 				if aimbotWallCheck then
+					local origin = camera.CFrame.Position
+					local direction = tPart.Position - origin
 					local rayParams = RaycastParams.new()
-					rayParams.FilterDescendantsInstances = {player.Character}
+					rayParams.FilterDescendantsInstances = {player.Character, camera}
 					rayParams.FilterType = Enum.RaycastFilterType.Exclude
-					local rayResult = Workspace:Raycast(camera.CFrame.Position, (tPart.Position - camera.CFrame.Position).Unit * 1000, rayParams)
-					if rayResult and rayResult.Instance and not rayResult.Instance:IsDescendantOf(p.Character) then isVisible = false end
+					rayParams.IgnoreWater = true
+					
+					local rayResult = Workspace:Raycast(origin, direction, rayParams)
+					if rayResult and rayResult.Instance then
+						if not rayResult.Instance:IsDescendantOf(p.Character) then
+							isVisible = false
+						end
+					end
 				end
 				
-				if onScreen and isVisible then
+				if (onScreen or isAimbot360) and isVisible then
 					local distToMouse = (Vector2.new(partPos.X, partPos.Y) - mLoc).Magnitude
 					local distToPlayer = (tPart.Position - camera.CFrame.Position).Magnitude
 					
@@ -739,7 +755,7 @@ end)
 RunService.RenderStepped:Connect(function(deltaTime)
 	if not _G._UmutsRunning then return end
 	
-	if isAimbotEnabled and aimbotActive then
+	if isAimbotEnabled and (aimbotActive or isAimbotAlwaysOn) then
 		local t = getAimbotTarget()
 		if t then
 			local tCFrame = CFrame.new(camera.CFrame.Position, t.Position)
