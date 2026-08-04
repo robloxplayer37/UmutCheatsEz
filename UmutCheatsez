@@ -69,6 +69,38 @@ local origClockTime = Lighting.ClockTime
 _G._UmutsRunning = true
 local accentColor = Color3.fromRGB(230, 0, 0) 
 
+local flyGyro = nil
+local flyVelocity = nil
+
+local function disableFly()
+	flyActive = false
+	if flyGyro then pcall(function() flyGyro:Destroy() end) flyGyro = nil end
+	if flyVelocity then pcall(function() flyVelocity:Destroy() end) flyVelocity = nil end
+	if character then
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for _, child in pairs(hrp:GetChildren()) do
+				if child.Name == "UmutFlyGyro" or child.Name == "UmutFlyVelocity" then
+					pcall(function() child:Destroy() end)
+				end
+			end
+		end
+		local hum = character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.PlatformStand = false end
+	end
+end
+
+player.CharacterAdded:Connect(function(newChar)
+	character = newChar
+	humanoid = newChar:WaitForChild("Humanoid", 10)
+	disableFly()
+	task.wait(0.3)
+	if humanoid then
+		if currentSpeed ~= 16 then humanoid.WalkSpeed = currentSpeed end
+		if currentJump ~= 50 then humanoid.UseJumpPower = true humanoid.JumpPower = currentJump end
+	end
+end)
+
 task.wait(0.2)
 
 local function clearBlurEffects()
@@ -97,27 +129,6 @@ pcall(function()
 	fovCircle.Color = accentColor
 	fovCircle.Visible = false
 end)
-
-local flyGyro = nil
-local flyVelocity = nil
-
-local function disableFly()
-	flyActive = false
-	if flyGyro then pcall(function() flyGyro:Destroy() end) flyGyro = nil end
-	if flyVelocity then pcall(function() flyVelocity:Destroy() end) flyVelocity = nil end
-	if character then
-		local hrp = character:FindFirstChild("HumanoidRootPart")
-		if hrp then
-			for _, child in pairs(hrp:GetChildren()) do
-				if child.Name == "UmutFlyGyro" or child.Name == "UmutFlyVelocity" then
-					pcall(function() child:Destroy() end)
-				end
-			end
-		end
-		local hum = character:FindFirstChildOfClass("Humanoid")
-		if hum then hum.PlatformStand = false end
-	end
-end
 
 local function toggleFly()
 	if not isFlyEnabled then 
@@ -173,6 +184,9 @@ local Tabs = {
 }
 
 local SpeedSlider, JumpSlider, FlySpeedSlider, SpinSpeedSlider
+local UnsafeToggle, InfJumpToggle, FlyToggle, NoclipToggle
+local BoxEspToggle, LinesEspToggle, ChamsToggle, NameEspToggle
+local SpinToggle, AimbotToggle, Mm2EspToggle, Mm2CoinToggle, BabFarmToggle
 
 local function updateSliderMax(slider, maxVal)
 	if slider then
@@ -235,13 +249,26 @@ Tabs.Settings:AddButton({
 			Aimbot = isAimbotEnabled,
 			Spin = isSpinEnabled,
 			SpinSpeed = spinSpeed,
-			FlySpeed = flySpeed
+			FlySpeed = flySpeed,
+			Fly = isFlyEnabled,
+			InfJump = isInfJumpEnabled,
+			Noclip = isNoclipEnabled,
+			MM2ESP = isMM2EspEnabled,
+			MM2Coin = isAutoCoinEnabled,
+			BabFarm = isBabAutoFarmEnabled
 		}
 		
-		local json = HttpService:JSONEncode(settingsData)
-		writefile(configFolder .. "/" .. configNameInput .. ".json", json)
-		ConfigDropdown:SetValues(getSavedConfigs())
-		Fluent:Notify({Title = "Basarili", Content = "Config kaydedildi.", Duration = 3})
+		local success, err = pcall(function()
+			local json = HttpService:JSONEncode(settingsData)
+			writefile(configFolder .. "/" .. configNameInput .. ".json", json)
+		end)
+
+		if success then
+			ConfigDropdown:SetValues(getSavedConfigs())
+			Fluent:Notify({Title = "Basarili", Content = "Config kaydedildi.", Duration = 3})
+		else
+			Fluent:Notify({Title = "Hata", Content = "Config kaydedilemedi.", Duration = 3})
+		end
 	end
 })
 
@@ -253,29 +280,34 @@ Tabs.Settings:AddButton({
 		
 		local path = configFolder .. "/" .. selected .. ".json"
 		if isfile(path) then
-			local data = HttpService:JSONDecode(readfile(path))
-			if data then
-				isUnsafeMode = data.Unsafe or false
-				local maxLimit = isUnsafeMode and 10000 or 500
-				
-				updateSliderMax(SpeedSlider, maxLimit)
-				updateSliderMax(JumpSlider, maxLimit)
-				updateSliderMax(FlySpeedSlider, maxLimit)
-				updateSliderMax(SpinSpeedSlider, maxLimit)
-				
-				if SpeedSlider then SpeedSlider:SetValue(data.Speed or 16) end
-				if JumpSlider then JumpSlider:SetValue(data.Jump or 50) end
-				if FlySpeedSlider then FlySpeedSlider:SetValue(data.FlySpeed or 70) end
-				if SpinSpeedSlider then SpinSpeedSlider:SetValue(data.SpinSpeed or 50) end
+			local success, data = pcall(function()
+				return HttpService:JSONDecode(readfile(path))
+			end)
 
-				isEspBoxEnabled = data.BoxESP or false
-				isEspLinesEnabled = data.LinesESP or false
-				isChamsEnabled = data.Chams or false
-				isNameEspEnabled = data.NameESP or false
-				isAimbotEnabled = data.Aimbot or false
-				isSpinEnabled = data.Spin or false
+			if success and data then
+				if UnsafeToggle and data.Unsafe ~= nil then UnsafeToggle:SetValue(data.Unsafe) end
+				if SpeedSlider and data.Speed then SpeedSlider:SetValue(data.Speed) end
+				if JumpSlider and data.Jump then JumpSlider:SetValue(data.Jump) end
+				if FlySpeedSlider and data.FlySpeed then FlySpeedSlider:SetValue(data.FlySpeed) end
+				if SpinSpeedSlider and data.SpinSpeed then SpinSpeedSlider:SetValue(data.SpinSpeed) end
+				
+				if BoxEspToggle and data.BoxESP ~= nil then BoxEspToggle:SetValue(data.BoxESP) end
+				if LinesEspToggle and data.LinesESP ~= nil then LinesEspToggle:SetValue(data.LinesESP) end
+				if ChamsToggle and data.Chams ~= nil then ChamsToggle:SetValue(data.Chams) end
+				if NameEspToggle and data.NameESP ~= nil then NameEspToggle:SetValue(data.NameESP) end
+				
+				if SpinToggle and data.Spin ~= nil then SpinToggle:SetValue(data.Spin) end
+				if AimbotToggle and data.Aimbot ~= nil then AimbotToggle:SetValue(data.Aimbot) end
+				if FlyToggle and data.Fly ~= nil then FlyToggle:SetValue(data.Fly) end
+				if InfJumpToggle and data.InfJump ~= nil then InfJumpToggle:SetValue(data.InfJump) end
+				if NoclipToggle and data.Noclip ~= nil then NoclipToggle:SetValue(data.Noclip) end
+				if Mm2EspToggle and data.MM2ESP ~= nil then Mm2EspToggle:SetValue(data.MM2ESP) end
+				if Mm2CoinToggle and data.MM2Coin ~= nil then Mm2CoinToggle:SetValue(data.MM2Coin) end
+				if BabFarmToggle and data.BabFarm ~= nil then BabFarmToggle:SetValue(data.BabFarm) end
 				
 				Fluent:Notify({Title = "Basarili", Content = "Config yuklendi.", Duration = 3})
+			else
+				Fluent:Notify({Title = "Hata", Content = "Config okunamadi.", Duration = 3})
 			end
 		end
 	end
@@ -353,7 +385,7 @@ Tabs.Main:AddButton({
 	end
 })
 
-Tabs.Main:AddToggle("UnsafeMode", {
+UnsafeToggle = Tabs.Main:AddToggle("UnsafeMode", {
 	Title = "%100 GUVENSIZ AYARLAR",
 	Default = false,
 	Callback = function(Value)
@@ -373,13 +405,13 @@ Tabs.Main:AddToggle("UnsafeMode", {
 	end
 })
 
-Tabs.Main:AddToggle("InfJump", {
+InfJumpToggle = Tabs.Main:AddToggle("InfJump", {
 	Title = "Infinite Jumps",
 	Default = false,
 	Callback = function(Value) isInfJumpEnabled = Value end
 })
 
-Tabs.Main:AddToggle("FlyToggle", {
+FlyToggle = Tabs.Main:AddToggle("FlyToggle", {
 	Title = "Fly System (Ac/Kapat)",
 	Default = false,
 	Callback = function(Value)
@@ -442,21 +474,21 @@ JumpSlider = Tabs.Player:AddSlider("JumpSlider", {
 	end
 })
 
-Tabs.Player:AddToggle("NoclipToggle", {
+NoclipToggle = Tabs.Player:AddToggle("NoclipToggle", {
 	Title = "Noclip",
 	Default = false,
 	Callback = function(Value) isNoclipEnabled = Value end
 })
 
-Tabs.Visuals:AddToggle("BoxESP", { Title = "2D Box ESP", Default = false, Callback = function(Value) isEspBoxEnabled = Value end })
-Tabs.Visuals:AddToggle("LinesESP", { Title = "Snaplines", Default = false, Callback = function(Value) isEspLinesEnabled = Value end })
+BoxEspToggle = Tabs.Visuals:AddToggle("BoxESP", { Title = "2D Box ESP", Default = false, Callback = function(Value) isEspBoxEnabled = Value end })
+LinesEspToggle = Tabs.Visuals:AddToggle("LinesESP", { Title = "Snaplines", Default = false, Callback = function(Value) isEspLinesEnabled = Value end })
 Tabs.Visuals:AddDropdown("ESPColorDrop", { Title = "ESP Renk Ayari", Values = {"Kirmizi", "Yesil", "Mavi", "Rengarenk"}, Default = 1, Callback = function(Value) espColorMode = Value end })
-Tabs.Visuals:AddToggle("ChamsToggle", { Title = "Wallhack Chams", Default = false, Callback = function(Value) isChamsEnabled = Value end })
-Tabs.Visuals:AddToggle("NameESP", { Title = "Show Player Names", Default = false, Callback = function(Value) isNameEspEnabled = Value end })
+ChamsToggle = Tabs.Visuals:AddToggle("ChamsToggle", { Title = "Wallhack Chams", Default = false, Callback = function(Value) isChamsEnabled = Value end })
+NameEspToggle = Tabs.Visuals:AddToggle("NameESP", { Title = "Show Player Names", Default = false, Callback = function(Value) isNameEspEnabled = Value end })
 Tabs.Visuals:AddSlider("FOVSlider", { Title = "Custom FOV", Min = 70, Max = 120, Default = 70, Rounding = 0, Callback = function(Value) customCameraFov = Value; camera.FieldOfView = Value end })
 Tabs.Visuals:AddToggle("Fullbright", { Title = "FULLBRIGHT", Default = false, Callback = function(Value) isFullBrightEnabled = Value; if not Value then Lighting.Ambient = origAmbient Lighting.Brightness = origBrightness end end })
 
-Tabs.Mevlana:AddToggle("Spinbot", { Title = "SPINBOT ULTRA KEY", Default = false, Callback = function(Value) isSpinEnabled = Value; if not Value and humanoid then humanoid.AutoRotate = true end end })
+SpinToggle = Tabs.Mevlana:AddToggle("Spinbot", { Title = "SPINBOT ULTRA KEY", Default = false, Callback = function(Value) isSpinEnabled = Value; if not Value and humanoid then humanoid.AutoRotate = true end end })
 SpinSpeedSlider = Tabs.Mevlana:AddSlider("SpinSpeed", { 
 	Title = "Spin Speed", 
 	Min = 10, 
@@ -468,7 +500,7 @@ SpinSpeedSlider = Tabs.Mevlana:AddSlider("SpinSpeed", {
 	end 
 })
 
-Tabs.Aimbot:AddToggle("AimbotMain", { Title = "Aimbot Master Switch", Default = false, Callback = function(Value) isAimbotEnabled = Value end })
+AimbotToggle = Tabs.Aimbot:AddToggle("AimbotMain", { Title = "Aimbot Master Switch", Default = false, Callback = function(Value) isAimbotEnabled = Value end })
 Tabs.Aimbot:AddToggle("Triggerbot", { Title = "Triggerbot (Oto Ates)", Default = false, Callback = function(Value) isTriggerbotEnabled = Value end })
 Tabs.Aimbot:AddToggle("WallCheck", { Title = "Wall Check", Default = false, Callback = function(Value) aimbotWallCheck = Value end })
 Tabs.Aimbot:AddSlider("SmoothSlider", { Title = "Aimbot Smoothness", Min = 1, Max = 30, Default = 1, Rounding = 0, Callback = function(Value) aimbotSmoothness = Value end })
@@ -482,8 +514,8 @@ Tabs.Aimbot:AddDropdown("AimKeyDrop", { Title = "Aimbot Tusu (Keybind)", Values 
 	else aimbotKey = Enum.KeyCode[Value] end
 end })
 
-Tabs.MM2:AddToggle("MM2ESP", { Title = "MM2 Role ESP", Default = false, Callback = function(Value) isMM2EspEnabled = Value end })
-Tabs.MM2:AddToggle("MM2Coin", { Title = "Legit Coin Farm", Default = false, Callback = function(Value) isAutoCoinEnabled = Value end })
+Mm2EspToggle = Tabs.MM2:AddToggle("MM2ESP", { Title = "MM2 Role ESP", Default = false, Callback = function(Value) isMM2EspEnabled = Value end })
+Mm2CoinToggle = Tabs.MM2:AddToggle("MM2Coin", { Title = "Legit Coin Farm", Default = false, Callback = function(Value) isAutoCoinEnabled = Value end })
 
 Tabs.MM2:AddButton({
 	Title = "Herkesi Yanina Cek (Bring All)",
@@ -501,7 +533,7 @@ Tabs.MM2:AddButton({
 	end
 })
 
-Tabs.BaB:AddToggle("BabFarm", { Title = "Money Auto-Farm", Default = false, Callback = function(Value) isBabAutoFarmEnabled = Value end })
+BabFarmToggle = Tabs.BaB:AddToggle("BabFarm", { Title = "Money Auto-Farm", Default = false, Callback = function(Value) isBabAutoFarmEnabled = Value end })
 Tabs.BaB:AddSlider("BabWaitSlider", { Title = "Bolum Bekleme Suresi (sn)", Min = 1, Max = 5, Default = 2, Rounding = 0, Callback = function(Value) babWaitTime = Value end })
 
 local menuToggleKey = Enum.KeyCode.RightShift
@@ -684,8 +716,9 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	
 	if input.UserInputType == Enum.UserInputType.MouseButton1 and isCtrlClickTpEnabled and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 		local hit = mouse.Hit
-		if hit and character and character:FindFirstChild("HumanoidRootPart") then
-			character.HumanoidRootPart.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+		local currChar = player.Character
+		if hit and currChar and currChar:FindFirstChild("HumanoidRootPart") then
+			currChar.HumanoidRootPart.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
 		end
 	end
 	
@@ -723,8 +756,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	
 	if isFullBrightEnabled then Lighting.Ambient = Color3.new(1, 1, 1); Lighting.Brightness = 2 end
 	
-	if flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
-		local hrp = character.HumanoidRootPart
+	local currChar = player.Character
+	if flyActive and isFlyEnabled and currChar and currChar:FindFirstChild("HumanoidRootPart") then
+		local hrp = currChar.HumanoidRootPart
 		if flyGyro and flyVelocity and flyGyro.Parent and flyVelocity.Parent then
 			flyGyro.cframe = camera.CFrame
 			local moveDir = Vector3.new(0, 0, 0)
@@ -750,10 +784,11 @@ end)
 
 task.spawn(function()
 	while _G._UmutsRunning do
-		task.wait(0.05)
-		if character then
-			local hum = character:FindFirstChildOfClass("Humanoid")
-			if hum and not flyActive then
+		task.wait(0.1)
+		local currChar = player.Character
+		if currChar then
+			local hum = currChar:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 and not flyActive then
 				if currentSpeed ~= 16 and hum.WalkSpeed ~= currentSpeed then
 					hum.WalkSpeed = currentSpeed
 				end
@@ -770,30 +805,32 @@ end)
 
 RunService.Stepped:Connect(function()
 	if not _G._UmutsRunning then return end
-	if character then
-		if isNoclipEnabled or (flyActive and isFlyEnabled) or isBabAutoFarmEnabled or isAutoCoinEnabled then
-			for _, part in pairs(character:GetDescendants()) do
-				if part:IsA("BasePart") then part.CanCollide = false end
+	local currChar = player.Character
+	if currChar then
+		local hum = currChar:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			if isNoclipEnabled or (flyActive and isFlyEnabled) or isBabAutoFarmEnabled or isAutoCoinEnabled then
+				for _, part in pairs(currChar:GetDescendants()) do
+					if part:IsA("BasePart") then part.CanCollide = false end
+				end
 			end
-		end
-		
-		if isInfJumpEnabled and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-			local h = character:FindFirstChildOfClass("Humanoid")
-			if h and h:GetState() ~= Enum.HumanoidStateType.Freefall then
-				h:ChangeState(Enum.HumanoidStateType.Jumping)
+			
+			if isInfJumpEnabled and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+				if hum:GetState() ~= Enum.HumanoidStateType.Freefall then
+					hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
 			end
-		end
-		
-		if isSpinEnabled and character:FindFirstChild("HumanoidRootPart") then
-			local hrp = character.HumanoidRootPart
-			local h = character:FindFirstChildOfClass("Humanoid")
-			if h then h.AutoRotate = false end
-			spinAngle = spinAngle + math.rad(spinSpeed)
-			local flatVel = hrp.Velocity * Vector3.new(1, 0, 1)
-			if flatVel.Magnitude > 0 then
-				hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, spinAngle, 0) * CFrame.new(0, 0, 0)
-			else
-				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(spinSpeed), 0)
+			
+			if isSpinEnabled and currChar:FindFirstChild("HumanoidRootPart") then
+				local hrp = currChar.HumanoidRootPart
+				hum.AutoRotate = false
+				spinAngle = spinAngle + math.rad(spinSpeed)
+				local flatVel = hrp.Velocity * Vector3.new(1, 0, 1)
+				if flatVel.Magnitude > 0 then
+					hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, spinAngle, 0) * CFrame.new(0, 0, 0)
+				else
+					hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(spinSpeed), 0)
+				end
 			end
 		end
 	end
