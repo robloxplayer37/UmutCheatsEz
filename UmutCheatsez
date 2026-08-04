@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Visuals Motoru Tamamen Düzeltildi]
+-- -UmutCheatsEz!- [Fluent UI - Dynamic Limitler & Clean Config]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -13,7 +14,15 @@ local camera = Workspace.CurrentCamera
 local character = player.Character or player.CharacterAdded:Wait()
 local humanoid = character:WaitForChild("Humanoid", 10)
 
+-- --- CONFIG KLASÖRÜ ---
+local configFolder = "UmutCheatsEz_Configs"
+if not isfolder(configFolder) then
+	makefolder(configFolder)
+end
+
 -- --- DEĞİŞKENLER VE AYARLAR ---
+local isUnsafeMode = false
+
 local currentSpeed = 16
 local currentJump = 50
 local isInfJumpEnabled = false
@@ -81,10 +90,8 @@ local function clearBlurEffects()
 		end
 	end
 end
-
 clearBlurEffects()
 
--- FOV Çemberi
 local fovCircle = nil
 pcall(function()
 	fovCircle = Drawing.new("Circle")
@@ -114,9 +121,7 @@ local function disableFly()
 			end
 		end
 		local hum = character:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum.PlatformStand = false
-		end
+		if hum then hum.PlatformStand = false end
 	end
 end
 
@@ -125,7 +130,6 @@ local function toggleFly()
 		disableFly()
 		return 
 	end
-	
 	character = player.Character or player.CharacterAdded:Wait()
 	local hrp = character:FindFirstChild("HumanoidRootPart")
 	local hum = character:FindFirstChildOfClass("Humanoid")
@@ -175,6 +179,142 @@ local Tabs = {
 	Settings = Window:AddTab({ Title = "Ayarlar", Icon = "settings" })
 }
 
+-- UI OBJELERİ (Slider max değerlerini güncellemek için)
+local SpeedSlider, JumpSlider, FlySpeedSlider, SpinSpeedSlider
+
+-- Helper: Dinamik slider limiti güncelleme fonksiyonu
+local function updateSliderMax(slider, maxVal)
+	if slider then
+		slider.Max = maxVal
+		slider:SetValue(math.min(slider.Value, maxVal))
+	end
+end
+
+-- --- AYARLAR SEKMESİ (EN ÜSTTE CONFİG SİSTEMİ) ---
+local function getSavedConfigs()
+	local list = {}
+	if isfolder(configFolder) then
+		for _, file in pairs(listfiles(configFolder)) do
+			if file:find("%.json") then
+				table.insert(list, file:match("([^/\\]+)%.json$"))
+			end
+		end
+	end
+	if #list == 0 then table.insert(list, "Config Yok") end
+	return list
+end
+
+Tabs.Settings:AddSection("Config Sistemi")
+
+local configNameInput = ""
+Tabs.Settings:AddInput("ConfigNameInput", {
+	Title = "Yeni Config İsmi",
+	Default = "",
+	Placeholder = "örn: config2",
+	Numeric = false,
+	Finished = false,
+	Callback = function(Value)
+		configNameInput = Value
+	end
+})
+
+local ConfigDropdown = Tabs.Settings:AddDropdown("ConfigSelectDrop", {
+	Title = "Kayıtlı Configler",
+	Values = getSavedConfigs(),
+	Multi = false,
+	Default = 1,
+	Callback = function(Value) end
+})
+
+Tabs.Settings:AddButton({
+	Title = "Config Kaydet",
+	Callback = function()
+		if configNameInput == "" or configNameInput == " " then
+			Fluent:Notify({Title = "Hata", Content = "Lütfen bir config ismi girin.", Duration = 3})
+			return
+		end
+		
+		local settingsData = {
+			Speed = currentSpeed,
+			Jump = currentJump,
+			Unsafe = isUnsafeMode,
+			BoxESP = isEspBoxEnabled,
+			LinesESP = isEspLinesEnabled,
+			Chams = isChamsEnabled,
+			NameESP = isNameEspEnabled,
+			Aimbot = isAimbotEnabled,
+			Spin = isSpinEnabled,
+			SpinSpeed = spinSpeed,
+			FlySpeed = flySpeed
+		}
+		
+		local json = HttpService:JSONEncode(settingsData)
+		writefile(configFolder .. "/" .. configNameInput .. ".json", json)
+		ConfigDropdown:SetValues(getSavedConfigs())
+		Fluent:Notify({Title = "Başarılı", Content = "Config kaydedildi.", Duration = 3})
+	end
+})
+
+Tabs.Settings:AddButton({
+	Title = "Seçili Config'i Yükle",
+	Callback = function()
+		local selected = ConfigDropdown.Value
+		if selected == "Config Yok" or not selected then return end
+		
+		local path = configFolder .. "/" .. selected .. ".json"
+		if isfile(path) then
+			local data = HttpService:JSONDecode(readfile(path))
+			if data then
+				isUnsafeMode = data.Unsafe or false
+				local maxLimit = isUnsafeMode and 10000 or 500
+				
+				updateSliderMax(SpeedSlider, maxLimit)
+				updateSliderMax(JumpSlider, maxLimit)
+				updateSliderMax(FlySpeedSlider, maxLimit)
+				updateSliderMax(SpinSpeedSlider, maxLimit)
+				
+				if SpeedSlider then SpeedSlider:SetValue(data.Speed or 16) end
+				if JumpSlider then JumpSlider:SetValue(data.Jump or 50) end
+				if FlySpeedSlider then FlySpeedSlider:SetValue(data.FlySpeed or 70) end
+				if SpinSpeedSlider then SpinSpeedSlider:SetValue(data.SpinSpeed or 50) end
+
+				isEspBoxEnabled = data.BoxESP or false
+				isEspLinesEnabled = data.LinesESP or false
+				isChamsEnabled = data.Chams or false
+				isNameEspEnabled = data.NameESP or false
+				isAimbotEnabled = data.Aimbot or false
+				isSpinEnabled = data.Spin or false
+				
+				Fluent:Notify({Title = "Başarılı", Content = "Config yüklendi.", Duration = 3})
+			end
+		end
+	end
+})
+
+Tabs.Settings:AddButton({
+	Title = "Seçili Config'i Sil",
+	Callback = function()
+		local selected = ConfigDropdown.Value
+		if selected == "Config Yok" or not selected then return end
+		
+		local path = configFolder .. "/" .. selected .. ".json"
+		if isfile(path) then
+			delfile(path)
+			Fluent:Notify({Title = "Silindi", Content = "Config silindi.", Duration = 3})
+			ConfigDropdown:SetValues(getSavedConfigs())
+		end
+	end
+})
+
+Tabs.Settings:AddButton({
+	Title = "Config Listesini Yenile",
+	Callback = function()
+		ConfigDropdown:SetValues(getSavedConfigs())
+	end
+})
+
+Tabs.Settings:AddSection("Genel Ayarlar")
+
 -- --- MAIN TAB ---
 local function getPlayerNames()
 	local names = {}
@@ -186,7 +326,7 @@ local function getPlayerNames()
 end
 
 local PlayerDropdown = Tabs.Main:AddDropdown("PlayerSelectDrop", {
-	Title = "Oyuncu Seç",
+	Title = "Oyuncu Seç (Teleport)",
 	Values = getPlayerNames(),
 	Multi = false,
 	Default = 1,
@@ -208,24 +348,40 @@ Tabs.Main:AddButton({
 		if selectedTpPlayer and selectedTpPlayer.Parent then
 			local myChar = player.Character or player.CharacterAdded:Wait()
 			local myRoot = myChar:FindFirstChild("HumanoidRootPart")
-			
 			local targetCFrame = nil
 			if selectedTpPlayer.Character then
 				local targetRoot = selectedTpPlayer.Character:FindFirstChild("HumanoidRootPart") or selectedTpPlayer.Character:FindFirstChildOfClass("BasePart")
-				if targetRoot then
-					targetCFrame = targetRoot.CFrame
-				else
-					pcall(function() targetCFrame = selectedTpPlayer.Character:GetPivot() end)
-				end
+				if targetRoot then targetCFrame = targetRoot.CFrame
+				else pcall(function() targetCFrame = selectedTpPlayer.Character:GetPivot() end) end
 			end
 
 			if targetCFrame and myRoot then
 				myRoot.CFrame = targetCFrame * CFrame.new(0, 5, 0)
 			else
-				Fluent:Notify({Title = "Hata", Content = "Oyuncu Çok Uzakta/Yok!", Duration = 3})
+				Fluent:Notify({Title = "Hata", Content = "Oyuncu bulunamadı.", Duration = 3})
 			end
+		end
+	end
+})
+
+-- %100 GÜVENSİZ AYARLAR
+Tabs.Main:AddToggle("UnsafeMode", {
+	Title = "🔥 %100 GÜVENSİZ AYARLAR 🔥",
+	Default = false,
+	Callback = function(Value)
+		isUnsafeMode = Value
+		local maxLimit = Value and 10000 or 500
+		
+		-- Seçeneğe göre slider'ların maksimum değerini değiştiriyoruz
+		updateSliderMax(SpeedSlider, maxLimit)
+		updateSliderMax(JumpSlider, maxLimit)
+		updateSliderMax(FlySpeedSlider, maxLimit)
+		updateSliderMax(SpinSpeedSlider, maxLimit)
+		
+		if Value then
+			Fluent:Notify({Title = "Dikkat", Content = "Güvensiz ayarlar açıldı. Limit 10000 yapıldı.", Duration = 3})
 		else
-			Fluent:Notify({Title = "Hata", Content = "Önce Oyuncu Seç!", Duration = 3})
+			Fluent:Notify({Title = "Güvenli Mod", Content = "Limitler 500'e çekildi.", Duration = 3})
 		end
 	end
 })
@@ -233,9 +389,7 @@ Tabs.Main:AddButton({
 Tabs.Main:AddToggle("InfJump", {
 	Title = "Infinite Jumps",
 	Default = false,
-	Callback = function(Value)
-		isInfJumpEnabled = Value
-	end
+	Callback = function(Value) isInfJumpEnabled = Value end
 })
 
 Tabs.Main:AddToggle("FlyToggle", {
@@ -243,16 +397,14 @@ Tabs.Main:AddToggle("FlyToggle", {
 	Default = false,
 	Callback = function(Value)
 		isFlyEnabled = Value
-		if not Value then
-			disableFly()
-		end
+		if not Value then disableFly() end
 	end
 })
 
-Tabs.Main:AddSlider("FlySpeedSlider", {
-	Title = "Fly Speed (Uçuş Hızı)",
+FlySpeedSlider = Tabs.Main:AddSlider("FlySpeedSlider", {
+	Title = "Fly Speed",
 	Min = 20,
-	Max = 500,
+	Max = 500, -- Başlangıçta limit 500
 	Default = 70,
 	Rounding = 0,
 	Callback = function(Value)
@@ -265,27 +417,22 @@ Tabs.Main:AddDropdown("FlyKeySelect", {
 	Values = {"E", "Q", "F", "X", "C", "V", "LeftShift"},
 	Default = 1,
 	Callback = function(Value)
-		if Value == "LeftShift" then
-			flyKeyCode = Enum.KeyCode.LeftShift
-		else
-			flyKeyCode = Enum.KeyCode[Value]
-		end
+		if Value == "LeftShift" then flyKeyCode = Enum.KeyCode.LeftShift
+		else flyKeyCode = Enum.KeyCode[Value] end
 	end
 })
 
 Tabs.Main:AddToggle("CtrlClickTp", {
 	Title = "Ctrl + Click Teleport",
 	Default = false,
-	Callback = function(Value)
-		isCtrlClickTpEnabled = Value
-	end
+	Callback = function(Value) isCtrlClickTpEnabled = Value end
 })
 
 -- --- PLAYER TAB ---
-Tabs.Player:AddSlider("SpeedSlider", {
+SpeedSlider = Tabs.Player:AddSlider("SpeedSlider", {
 	Title = "Speed",
 	Min = 16,
-	Max = 5000,
+	Max = 500, -- Başlangıçta limit 500
 	Default = 16,
 	Rounding = 0,
 	Callback = function(Value)
@@ -294,10 +441,10 @@ Tabs.Player:AddSlider("SpeedSlider", {
 	end
 })
 
-Tabs.Player:AddSlider("JumpSlider", {
+JumpSlider = Tabs.Player:AddSlider("JumpSlider", {
 	Title = "Super Jump",
 	Min = 50,
-	Max = 5000,
+	Max = 500, -- Başlangıçta limit 500
 	Default = 50,
 	Rounding = 0,
 	Callback = function(Value)
@@ -312,252 +459,63 @@ Tabs.Player:AddSlider("JumpSlider", {
 Tabs.Player:AddToggle("NoclipToggle", {
 	Title = "Noclip",
 	Default = false,
-	Callback = function(Value)
-		isNoclipEnabled = Value
-	end
+	Callback = function(Value) isNoclipEnabled = Value end
 })
 
 -- --- VISUALS TAB ---
-Tabs.Visuals:AddToggle("BoxESP", {
-	Title = "2D Box ESP",
-	Default = false,
-	Callback = function(Value)
-		isEspBoxEnabled = Value
-	end
-})
-
-Tabs.Visuals:AddToggle("LinesESP", {
-	Title = "Snaplines",
-	Default = false,
-	Callback = function(Value)
-		isEspLinesEnabled = Value
-	end
-})
-
-Tabs.Visuals:AddDropdown("ESPColorDrop", {
-	Title = "ESP Renk Ayarı",
-	Values = {"Kırmızı", "Yeşil", "Mavi", "Rengarenk"},
-	Default = 1,
-	Callback = function(Value)
-		espColorMode = Value
-	end
-})
-
-Tabs.Visuals:AddToggle("ChamsToggle", {
-	Title = "Wallhack Chams (Görünen Katı Renk)",
-	Default = false,
-	Callback = function(Value)
-		isChamsEnabled = Value
-	end
-})
-
-Tabs.Visuals:AddToggle("NameESP", {
-	Title = "Show Player Names",
-	Default = false,
-	Callback = function(Value)
-		isNameEspEnabled = Value
-	end
-})
-
-Tabs.Visuals:AddSlider("FOVSlider", {
-	Title = "Custom FOV (Görüş Açısı)",
-	Min = 70,
-	Max = 120,
-	Default = 70,
-	Rounding = 0,
-	Callback = function(Value)
-		customCameraFov = Value
-		camera.FieldOfView = Value
-	end
-})
-
-Tabs.Visuals:AddToggle("Fullbright", {
-	Title = "FULLBRİGHT",
-	Default = false,
-	Callback = function(Value)
-		isFullBrightEnabled = Value
-		if not Value then
-			pcall(function()
-				Lighting.Ambient = origAmbient 
-				Lighting.OutdoorAmbient = origOutdoorAmbient
-				Lighting.Brightness = origBrightness 
-				Lighting.ClockTime = origClockTime
-			end)
-		end
-	end
-})
+Tabs.Visuals:AddToggle("BoxESP", { Title = "2D Box ESP", Default = false, Callback = function(Value) isEspBoxEnabled = Value end })
+Tabs.Visuals:AddToggle("LinesESP", { Title = "Snaplines", Default = false, Callback = function(Value) isEspLinesEnabled = Value end })
+Tabs.Visuals:AddDropdown("ESPColorDrop", { Title = "ESP Renk Ayarı", Values = {"Kırmızı", "Yeşil", "Mavi", "Rengarenk"}, Default = 1, Callback = function(Value) espColorMode = Value end })
+Tabs.Visuals:AddToggle("ChamsToggle", { Title = "Wallhack Chams", Default = false, Callback = function(Value) isChamsEnabled = Value end })
+Tabs.Visuals:AddToggle("NameESP", { Title = "Show Player Names", Default = false, Callback = function(Value) isNameEspEnabled = Value end })
+Tabs.Visuals:AddSlider("FOVSlider", { Title = "Custom FOV", Min = 70, Max = 120, Default = 70, Rounding = 0, Callback = function(Value) customCameraFov = Value; camera.FieldOfView = Value end })
+Tabs.Visuals:AddToggle("Fullbright", { Title = "FULLBRİGHT", Default = false, Callback = function(Value) isFullBrightEnabled = Value; if not Value then Lighting.Ambient = origAmbient Lighting.Brightness = origBrightness end end })
 
 -- --- MEVLANA TAB ---
-Tabs.Mevlana:AddToggle("Spinbot", {
-	Title = "SPİNBOT ULTRA KEY",
-	Default = false,
-	Callback = function(Value)
-		isSpinEnabled = Value
-		if not Value and humanoid then humanoid.AutoRotate = true end
-	end
-})
-
-Tabs.Mevlana:AddSlider("SpinSpeed", {
-	Title = "Spin Speed",
-	Min = 10,
-	Max = 10000,
-	Default = 50,
-	Rounding = 0,
-	Callback = function(Value)
-		spinSpeed = Value
-	end
+Tabs.Mevlana:AddToggle("Spinbot", { Title = "SPİNBOT ULTRA KEY", Default = false, Callback = function(Value) isSpinEnabled = Value; if not Value and humanoid then humanoid.AutoRotate = true end end })
+SpinSpeedSlider = Tabs.Mevlana:AddSlider("SpinSpeed", { 
+	Title = "Spin Speed", 
+	Min = 10, 
+	Max = 500, -- Başlangıçta limit 500
+	Default = 50, 
+	Rounding = 0, 
+	Callback = function(Value) 
+		spinSpeed = Value 
+	end 
 })
 
 -- --- AIMBOT TAB ---
-Tabs.Aimbot:AddToggle("AimbotMain", {
-	Title = "Aimbot Master Switch",
-	Default = false,
-	Callback = function(Value)
-		isAimbotEnabled = Value
-	end
-})
+Tabs.Aimbot:AddToggle("AimbotMain", { Title = "Aimbot Master Switch", Default = false, Callback = function(Value) isAimbotEnabled = Value end })
+Tabs.Aimbot:AddToggle("Triggerbot", { Title = "Triggerbot (Oto Ateş)", Default = false, Callback = function(Value) isTriggerbotEnabled = Value end })
+Tabs.Aimbot:AddToggle("WallCheck", { Title = "Wall Check", Default = false, Callback = function(Value) aimbotWallCheck = Value end })
+Tabs.Aimbot:AddSlider("SmoothSlider", { Title = "Aimbot Smoothness", Min = 1, Max = 30, Default = 1, Rounding = 0, Callback = function(Value) aimbotSmoothness = Value end })
+Tabs.Aimbot:AddSlider("AimFOVSlider", { Title = "Aimbot FOV / 360°", Min = 30, Max = 500, Default = 100, Rounding = 0, Callback = function(Value) aimbotFovRadius = Value; if Value >= 500 then isAimbot360 = true if fovCircle then fovCircle.Visible = false end else isAimbot360 = false if fovCircle then fovCircle.Radius = Value end end end })
+Tabs.Aimbot:AddDropdown("AimPrioDrop", { Title = "Aimbot Öncelik Ayarı", Values = {"Crosshair", "Distance", "Lowest HP"}, Default = 1, Callback = function(Value) aimbotPriority = Value end })
+Tabs.Aimbot:AddDropdown("AimPartDrop", { Title = "Aimbot Hedef Bölge", Values = {"Head", "HumanoidRootPart", "LeftFoot"}, Default = 1, Callback = function(Value) aimbotTargetPart = Value end })
+Tabs.Aimbot:AddDropdown("AimKeyDrop", { Title = "Aimbot Tuşu (Keybind)", Values = {"Right Click", "Left Click", "E", "Q", "C", "F", "Shift"}, Default = 1, Callback = function(Value)
+	if Value == "Right Click" then aimbotKey = Enum.UserInputType.MouseButton2
+	elseif Value == "Left Click" then aimbotKey = Enum.UserInputType.MouseButton1
+	elseif Value == "Shift" then aimbotKey = Enum.KeyCode.LeftShift
+	else aimbotKey = Enum.KeyCode[Value] end
+end })
 
-Tabs.Aimbot:AddToggle("Triggerbot", {
-	Title = "Triggerbot (Oto Ateş)",
-	Default = false,
-	Callback = function(Value)
-		isTriggerbotEnabled = Value
-	end
-})
-
-Tabs.Aimbot:AddToggle("WallCheck", {
-	Title = "Wall Check (Duvar Kontrolü)",
-	Default = false,
-	Callback = function(Value)
-		aimbotWallCheck = Value
-	end
-})
-
-Tabs.Aimbot:AddSlider("SmoothSlider", {
-	Title = "Aimbot Smoothness",
-	Min = 1,
-	Max = 30,
-	Default = 1,
-	Rounding = 0,
-	Callback = function(Value)
-		aimbotSmoothness = Value
-	end
-})
-
-Tabs.Aimbot:AddSlider("AimFOVSlider", {
-	Title = "Aimbot FOV / 360°",
-	Min = 30,
-	Max = 500,
-	Default = 100,
-	Rounding = 0,
-	Callback = function(Value)
-		aimbotFovRadius = Value
-		if Value >= 500 then 
-			isAimbot360 = true 
-			if fovCircle then fovCircle.Visible = false end
-		else 
-			isAimbot360 = false 
-			if fovCircle then fovCircle.Radius = Value end 
-		end
-	end
-})
-
-Tabs.Aimbot:AddDropdown("AimPrioDrop", {
-	Title = "Aimbot Öncelik Ayarı",
-	Values = {"Crosshair", "Distance", "Lowest HP"},
-	Default = 1,
-	Callback = function(Value)
-		aimbotPriority = Value
-	end
-})
-
-Tabs.Aimbot:AddDropdown("AimPartDrop", {
-	Title = "Aimbot Hedef Bölge",
-	Values = {"Head", "HumanoidRootPart", "LeftFoot"},
-	Default = 1,
-	Callback = function(Value)
-		aimbotTargetPart = Value
-	end
-})
-
-Tabs.Aimbot:AddDropdown("AimKeyDrop", {
-	Title = "Aimbot Tuşu (Keybind)",
-	Values = {"Right Click", "Left Click", "E", "Q", "C", "F", "Shift"},
-	Default = 1,
-	Callback = function(Value)
-		if Value == "Right Click" then aimbotKey = Enum.UserInputType.MouseButton2
-		elseif Value == "Left Click" then aimbotKey = Enum.UserInputType.MouseButton1
-		elseif Value == "Shift" then aimbotKey = Enum.KeyCode.LeftShift
-		else aimbotKey = Enum.KeyCode[Value] end
-	end
-})
-
--- --- MM2 ÖZEL TAB ---
-Tabs.MM2:AddToggle("MM2ESP", {
-	Title = "MM2 Role ESP (Murderer/Sheriff)",
-	Default = false,
-	Callback = function(Value)
-		isMM2EspEnabled = Value
-	end
-})
-
-Tabs.MM2:AddToggle("MM2KillAll", {
-	Title = "Katilken Herkesi Çek",
-	Default = false,
-	Callback = function(Value)
-		isKillAllLoopEnabled = Value
-	end
-})
-
-Tabs.MM2:AddToggle("MM2Coin", {
-	Title = "Legit Coin Farm",
-	Default = false,
-	Callback = function(Value)
-		isAutoCoinEnabled = Value
-	end
-})
-
--- --- BABFT TAB ---
-Tabs.BaB:AddToggle("BabFarm", {
-	Title = "Money Auto-Farm",
-	Default = false,
-	Callback = function(Value)
-		isBabAutoFarmEnabled = Value
-	end
-})
-
-Tabs.BaB:AddSlider("BabWaitSlider", {
-	Title = "Bölüm Bekleme Süresi (sn)",
-	Min = 1,
-	Max = 5,
-	Default = 2,
-	Rounding = 0,
-	Callback = function(Value)
-		babWaitTime = Value
-	end
-})
+-- --- MM2 & BABFT TAB ---
+Tabs.MM2:AddToggle("MM2ESP", { Title = "MM2 Role ESP", Default = false, Callback = function(Value) isMM2EspEnabled = Value end })
+Tabs.MM2:AddToggle("MM2Coin", { Title = "Legit Coin Farm", Default = false, Callback = function(Value) isAutoCoinEnabled = Value end })
+Tabs.BaB:AddToggle("BabFarm", { Title = "Money Auto-Farm", Default = false, Callback = function(Value) isBabAutoFarmEnabled = Value end })
+Tabs.BaB:AddSlider("BabWaitSlider", { Title = "Bölüm Bekleme Süresi (sn)", Min = 1, Max = 5, Default = 2, Rounding = 0, Callback = function(Value) babWaitTime = Value end })
 
 -- --- MENU KEYBIND SYSTEM ---
 local menuToggleKey = Enum.KeyCode.RightShift
-
-local MenuKeybind = Tabs.Settings:AddKeybind("MenuToggleKey", {
-	Title = "Menü Aç / Kapat Tuşu",
-	Mode = "Toggle",
-	Default = "RightShift",
-	Callback = function(Value)
-	end
-})
-
+local MenuKeybind = Tabs.Settings:AddKeybind("MenuToggleKey", { Title = "Menü Aç / Kapat", Mode = "Toggle", Default = "RightShift", Callback = function(Value) end })
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
-	if input.KeyCode == MenuKeybind.Value or input.KeyCode == menuToggleKey or input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.RightControl then
-		if Window and Window.Root then
-			Window.Root.Visible = not Window.Root.Visible
-		end
+	if input.KeyCode == MenuKeybind.Value or input.KeyCode == menuToggleKey or input.KeyCode == Enum.KeyCode.RightControl then
+		if Window and Window.Root then Window.Root.Visible = not Window.Root.Visible end
 	end
 end)
 
--- --- VISUALS RENDER MOTORU (REBUILT FOR GUARANTEED WORKING) ---
+-- --- ESP & VISUALS MOTORU ---
 local function getEspColor()
 	if espColorMode == "Yeşil" then return Color3.fromRGB(0, 255, 0)
 	elseif espColorMode == "Mavi" then return Color3.fromRGB(0, 150, 255)
@@ -569,13 +527,10 @@ local function getMM2Role(targetPlayer)
 	if not targetPlayer then return "Innocent", Color3.fromRGB(0, 255, 0) end
 	local char = targetPlayer.Character
 	local backpack = targetPlayer:FindFirstChild("Backpack")
-
 	local hasKnife = (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife"))
 	if hasKnife then return "MURDERER", Color3.fromRGB(255, 0, 0) end
-
 	local hasGun = (char and char:FindFirstChild("Gun")) or (backpack and backpack:FindFirstChild("Gun"))
 	if hasGun then return "SHERIFF", Color3.fromRGB(0, 150, 255) end
-
 	return "Innocent", Color3.fromRGB(0, 255, 0)
 end
 
@@ -583,52 +538,25 @@ local espObjects = {}
 
 local function createEspForPlayer(targetPlayer)
 	if espObjects[targetPlayer] then return end
-
-	local box = Drawing.new("Square")
-	box.Thickness = 1.5
-	box.Filled = false
-	box.Visible = false
-
-	local line = Drawing.new("Line")
-	line.Thickness = 1
-	line.Visible = false
-
-	local nameTag = Drawing.new("Text")
-	nameTag.Size = 14
-	nameTag.Center = true
-	nameTag.Outline = true
-	nameTag.Visible = false
-
+	local box = Drawing.new("Square") box.Thickness = 1.5 box.Filled = false box.Visible = false
+	local line = Drawing.new("Line") line.Thickness = 1 line.Visible = false
+	local nameTag = Drawing.new("Text") nameTag.Size = 14 nameTag.Center = true nameTag.Outline = true nameTag.Visible = false
 	espObjects[targetPlayer] = {Box = box, Line = line, NameTag = nameTag}
 end
 
 local function removeEspForPlayer(targetPlayer)
 	if espObjects[targetPlayer] then
-		pcall(function()
-			espObjects[targetPlayer].Box:Remove()
-			espObjects[targetPlayer].Line:Remove()
-			espObjects[targetPlayer].NameTag:Remove()
-		end)
+		pcall(function() espObjects[targetPlayer].Box:Remove() espObjects[targetPlayer].Line:Remove() espObjects[targetPlayer].NameTag:Remove() end)
 		espObjects[targetPlayer] = nil
 	end
 end
 
-for _, p in pairs(Players:GetPlayers()) do
-	if p ~= player then createEspForPlayer(p) end
-end
+for _, p in pairs(Players:GetPlayers()) do if p ~= player then createEspForPlayer(p) end end
+Players.PlayerAdded:Connect(function(p) if p ~= player then createEspForPlayer(p) end end)
+Players.PlayerRemoving:Connect(function(p) removeEspForPlayer(p) end)
 
-Players.PlayerAdded:Connect(function(p)
-	if p ~= player then createEspForPlayer(p) end
-end)
-
-Players.PlayerRemoving:Connect(function(p)
-	removeEspForPlayer(p)
-end)
-
--- DRAWING & CHAMS RENDER LOOP
 RunService.RenderStepped:Connect(function()
 	if not _G._UmutsRunning then return end
-
 	local mainColor = getEspColor()
 	local viewportSize = camera.ViewportSize
 
@@ -639,20 +567,10 @@ RunService.RenderStepped:Connect(function()
 
 		if char and hrp and hum and hum.Health > 0 then
 			local hrpPos, onScreen = camera:WorldToViewportPoint(hrp.Position)
-
-			-- --- CHAMS SYSTEM ---
 			local chamHighlight = char:FindFirstChild("UmutChamHighlight")
 			if isChamsEnabled then
-				if not chamHighlight then
-					chamHighlight = Instance.new("Highlight")
-					chamHighlight.Name = "UmutChamHighlight"
-					chamHighlight.Parent = char
-				end
-				chamHighlight.Enabled = true
-				chamHighlight.FillColor = mainColor
-				chamHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-				chamHighlight.FillTransparency = 0.4
-				chamHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				if not chamHighlight then chamHighlight = Instance.new("Highlight") chamHighlight.Name = "UmutChamHighlight" chamHighlight.Parent = char end
+				chamHighlight.Enabled = true chamHighlight.FillColor = mainColor chamHighlight.OutlineColor = Color3.fromRGB(255, 255, 255) chamHighlight.FillTransparency = 0.4 chamHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 			else
 				if chamHighlight then chamHighlight.Enabled = false end
 			end
@@ -661,105 +579,51 @@ RunService.RenderStepped:Connect(function()
 				local head = char:FindFirstChild("Head")
 				local headPos = head and camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0)) or hrpPos
 				local legPos = camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
-
 				local height = math.abs(headPos.Y - legPos.Y)
 				local width = height / 1.6
 
-				-- 2D BOX ESP
 				if isEspBoxEnabled then
-					draws.Box.Size = Vector2.new(width, height)
-					draws.Box.Position = Vector2.new(hrpPos.X - width / 2, hrpPos.Y - height / 2)
-					draws.Box.Color = mainColor
-					draws.Box.Visible = true
-				else
-					draws.Box.Visible = false
-				end
+					draws.Box.Size = Vector2.new(width, height) draws.Box.Position = Vector2.new(hrpPos.X - width / 2, hrpPos.Y - height / 2) draws.Box.Color = mainColor draws.Box.Visible = true
+				else draws.Box.Visible = false end
 
-				-- SNAPLINES ESP
 				if isEspLinesEnabled then
-					draws.Line.From = Vector2.new(viewportSize.X / 2, viewportSize.Y)
-					draws.Line.To = Vector2.new(hrpPos.X, hrpPos.Y)
-					draws.Line.Color = mainColor
-					draws.Line.Visible = true
-				else
-					draws.Line.Visible = false
-				end
+					draws.Line.From = Vector2.new(viewportSize.X / 2, viewportSize.Y) draws.Line.To = Vector2.new(hrpPos.X, hrpPos.Y) draws.Line.Color = mainColor draws.Line.Visible = true
+				else draws.Line.Visible = false end
 
-				-- NAME & MM2 ROLE ESP
 				if isNameEspEnabled or isMM2EspEnabled then
 					local textStr = ""
 					local textColor = mainColor
-
-					if isNameEspEnabled then
-						textStr = targetPlayer.Name
-					end
-
+					if isNameEspEnabled then textStr = targetPlayer.Name end
 					if isMM2EspEnabled then
 						local roleText, roleColor = getMM2Role(targetPlayer)
-						if isNameEspEnabled then
-							textStr = textStr .. " [" .. roleText .. "]"
-						else
-							textStr = roleText
-						end
+						if isNameEspEnabled then textStr = textStr .. " [" .. roleText .. "]" else textStr = roleText end
 						textColor = roleColor
 					end
-
-					draws.NameTag.Text = textStr
-					draws.NameTag.Position = Vector2.new(hrpPos.X, hrpPos.Y - height / 2 - 18)
-					draws.NameTag.Color = textColor
-					draws.NameTag.Visible = true
-				else
-					draws.NameTag.Visible = false
-				end
+					draws.NameTag.Text = textStr draws.NameTag.Position = Vector2.new(hrpPos.X, hrpPos.Y - height / 2 - 18) draws.NameTag.Color = textColor draws.NameTag.Visible = true
+				else draws.NameTag.Visible = false end
 			else
-				draws.Box.Visible = false
-				draws.Line.Visible = false
-				draws.NameTag.Visible = false
+				draws.Box.Visible = false draws.Line.Visible = false draws.NameTag.Visible = false
 			end
 		else
-			draws.Box.Visible = false
-			draws.Line.Visible = false
-			draws.NameTag.Visible = false
+			draws.Box.Visible = false draws.Line.Visible = false draws.NameTag.Visible = false
 		end
 	end
 end)
 
--- --- UNLOAD & CLEANUP FUNCTION ---
 local function unloadCheat()
 	_G._UmutsRunning = false
 	disableFly()
-
-	for p, _ in pairs(espObjects) do
-		removeEspForPlayer(p)
-	end
-
+	for p, _ in pairs(espObjects) do removeEspForPlayer(p) end
 	if fovCircle then fovCircle:Remove() end
 	camera.FieldOfView = 70
-
-	pcall(function()
-		Lighting.Ambient = origAmbient
-		Lighting.OutdoorAmbient = origOutdoorAmbient
-		Lighting.Brightness = origBrightness
-		Lighting.ClockTime = origClockTime
-	end)
-
-	if humanoid then
-		humanoid.WalkSpeed = 16
-		humanoid.JumpPower = 50
-		humanoid.AutoRotate = true
-	end
-
+	pcall(function() Lighting.Ambient = origAmbient Lighting.OutdoorAmbient = origOutdoorAmbient Lighting.Brightness = origBrightness Lighting.ClockTime = origClockTime end)
+	if humanoid then humanoid.WalkSpeed = 16 humanoid.JumpPower = 50 humanoid.AutoRotate = true end
 	Fluent:Destroy()
 end
 
-Tabs.Settings:AddButton({
-	Title = "Unload Menu (Her Şeyi Kapat)",
-	Callback = function()
-		unloadCheat()
-	end
-})
+Tabs.Settings:AddButton({ Title = "Unload Menu (Her Şeyi Kapat)", Callback = function() unloadCheat() end })
 
--- --- MM2 COIN FARM MOTORU ---
+-- OYUN DÖNGÜLERİ
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.1)
@@ -767,64 +631,34 @@ task.spawn(function()
 			pcall(function()
 				local hrp = character.HumanoidRootPart
 				local targetCoins = {}
-
 				for _, obj in pairs(Workspace:GetDescendants()) do
 					if obj:IsA("BasePart") then
 						if obj.Name == "Coin" or obj.Name == "CoinServer" or obj.Parent.Name == "CoinContainer" or obj:FindFirstChildOfClass("TouchTransmitter") then
-							if obj.Name:lower():find("coin") or (obj.Parent and obj.Parent.Name:lower():find("coin")) then
-								table.insert(targetCoins, obj)
-							end
+							if obj.Name:lower():find("coin") or (obj.Parent and obj.Parent.Name:lower():find("coin")) then table.insert(targetCoins, obj) end
 						end
 					end
 				end
-
-				local closestCoin = nil
-				local minDistance = math.huge
-
+				local closestCoin = nil local minDistance = math.huge
 				for _, coin in pairs(targetCoins) do
 					if coin and coin.Parent then
 						local dist = (hrp.Position - coin.Position).Magnitude
-						if dist < minDistance then
-							minDistance = dist
-							closestCoin = coin
-						end
+						if dist < minDistance then minDistance = dist closestCoin = coin end
 					end
 				end
-
-				if closestCoin then
-					hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-					hrp.CFrame = closestCoin.CFrame + Vector3.new(0, 1.2, 0)
-					task.wait(0.15)
-				end
+				if closestCoin then hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) hrp.CFrame = closestCoin.CFrame + Vector3.new(0, 1.2, 0) task.wait(0.15) end
 			end)
 		end
 	end
 end)
 
--- --- KLAVYE DÖNGÜLERİ ---
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not _G._UmutsRunning then return end
-
-	if input.UserInputType == aimbotKey or input.KeyCode == aimbotKey then
-		aimbotActive = true
-	end
-
-	if not processed and input.KeyCode == flyKeyCode then
-		if isFlyEnabled then
-			toggleFly()
-		else
-			disableFly()
-		end
-	end
-
+	if input.UserInputType == aimbotKey or input.KeyCode == aimbotKey then aimbotActive = true end
+	if not processed and input.KeyCode == flyKeyCode then if isFlyEnabled then toggleFly() else disableFly() end end
 	if processed then return end
-
 	if input.UserInputType == Enum.UserInputType.MouseButton1 and isCtrlClickTpEnabled and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-		if mouse.Hit and character and character:FindFirstChild("HumanoidRootPart") then
-			character.HumanoidRootPart.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
-		end
+		if mouse.Hit and character and character:FindFirstChild("HumanoidRootPart") then character.HumanoidRootPart.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)) end
 	end
-
 	if input.KeyCode == Enum.KeyCode.Space and isInfJumpEnabled and character and character:FindFirstChild("Humanoid") then
 		character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
@@ -832,24 +666,16 @@ end)
 
 UserInputService.InputEnded:Connect(function(input)
 	if not _G._UmutsRunning then return end
-	if input.UserInputType == aimbotKey or input.KeyCode == aimbotKey then
-		aimbotActive = false
-	end
+	if input.UserInputType == aimbotKey or input.KeyCode == aimbotKey then aimbotActive = false end
 end)
 
-player.CharacterAdded:Connect(function(newChar)
-	character = newChar 
-	humanoid = newChar:WaitForChild("Humanoid", 10) 
-	disableFly()
-end)
+player.CharacterAdded:Connect(function(newChar) character = newChar humanoid = newChar:WaitForChild("Humanoid", 10) disableFly() end)
 
--- --- FLY MOTORU ---
 RunService.RenderStepped:Connect(function()
 	if _G._UmutsRunning and flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
 		local hrp = character.HumanoidRootPart
 		if flyGyro and flyVelocity and flyGyro.Parent and flyVelocity.Parent then
 			flyGyro.cframe = camera.CFrame
-			
 			local moveDir = Vector3.new()
 			if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + camera.CFrame.LookVector end
 			if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - camera.CFrame.LookVector end
@@ -857,18 +683,11 @@ RunService.RenderStepped:Connect(function()
 			if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + camera.CFrame.RightVector end
 			if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
 			if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
-			
-			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
-			flyVelocity.velocity = moveDir * flySpeed
-		else
-			disableFly()
-		end
-	elseif flyActive and not isFlyEnabled then
-		disableFly()
-	end
+			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0) flyVelocity.velocity = moveDir * flySpeed
+		else disableFly() end
+	elseif flyActive and not isFlyEnabled then disableFly() end
 end)
 
--- --- BUILD A BOAT AUTO-FARM ENGINE ---
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(1)
@@ -876,41 +695,21 @@ task.spawn(function()
 			pcall(function()
 				local hrp = character.HumanoidRootPart
 				local stages = Workspace:FindFirstChild("BoatStages") and Workspace.BoatStages:FindFirstChild("NormalStages")
-				
 				local antiFall = hrp:FindFirstChild("BaBAntiFall")
-				if not antiFall then
-					antiFall = Instance.new("BodyVelocity")
-					antiFall.Name = "BaBAntiFall"
-					antiFall.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-					antiFall.Velocity = Vector3.new(0, 0, 0)
-					antiFall.Parent = hrp
-				end
-
+				if not antiFall then antiFall = Instance.new("BodyVelocity") antiFall.Name = "BaBAntiFall" antiFall.MaxForce = Vector3.new(9e9, 9e9, 9e9) antiFall.Velocity = Vector3.new(0, 0, 0) antiFall.Parent = hrp end
 				if stages then
 					for i = 1, 10 do
 						if not isBabAutoFarmEnabled or not _G._UmutsRunning then break end
 						local stage = stages:FindFirstChild("CaveStage" .. i) or stages:FindFirstChild("Stage" .. i)
-						if stage and stage:FindFirstChild("DarknessPart") then
-							hrp.CFrame = stage.DarknessPart.CFrame + Vector3.new(0, 25, 0)
-							task.wait(babWaitTime)
-						end
+						if stage and stage:FindFirstChild("DarknessPart") then hrp.CFrame = stage.DarknessPart.CFrame + Vector3.new(0, 25, 0) task.wait(babWaitTime) end
 					end
-					
 					if isBabAutoFarmEnabled and stages:FindFirstChild("TheEnd") then
 						local endFolder = stages.TheEnd
 						local targetChestPart = nil
-						
 						for _, obj in pairs(endFolder:GetDescendants()) do
-							if obj:IsA("BasePart") and (obj.Name == "Treasure" or obj.Name == "GoldenChest" or obj.Name == "TouchInterest" or obj.Parent.Name == "GoldenChest") then
-								targetChestPart = obj
-								break
-							end
+							if obj:IsA("BasePart") and (obj.Name == "Treasure" or obj.Name == "GoldenChest" or obj.Name == "TouchInterest" or obj.Parent.Name == "GoldenChest") then targetChestPart = obj break end
 						end
-						
-						if targetChestPart then
-							hrp.CFrame = targetChestPart.CFrame + Vector3.new(0, 3, 0)
-							task.wait(4)
-						end
+						if targetChestPart then hrp.CFrame = targetChestPart.CFrame + Vector3.new(0, 3, 0) task.wait(4) end
 					end
 				end
 			end)
@@ -918,25 +717,18 @@ task.spawn(function()
 	end
 end)
 
--- --- BAĞIMSIZ ÖZELLİK MOTORLARI ---
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.1)
 		if humanoid and humanoid.Parent and not flyActive and not isBabAutoFarmEnabled then
-			if currentSpeed ~= 16 and humanoid.WalkSpeed ~= currentSpeed then
-				humanoid.WalkSpeed = currentSpeed
-			end
+			if currentSpeed ~= 16 and humanoid.WalkSpeed ~= currentSpeed then humanoid.WalkSpeed = currentSpeed end
 		end
 	end
 end)
 
 RunService.Stepped:Connect(function()
 	if _G._UmutsRunning and (isNoclipEnabled or isBabAutoFarmEnabled or flyActive or isAutoCoinEnabled) and character then
-		for _, part in pairs(character:GetDescendants()) do
-			if part:IsA("BasePart") and part.CanCollide then
-				part.CanCollide = false
-			end
-		end
+		for _, part in pairs(character:GetDescendants()) do if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end end
 	end
 end)
 
@@ -948,7 +740,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 end)
 
--- AIMBOT
+-- AIMBOT ENGINE
 local function getClosestTarget()
 	local bestTarget = nil
 	local shortestScore = math.huge
