@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Fixes for Coin Farm & Menu Keybind]
+-- -UmutCheatsEz!- [Fluent UI Edition - Clean Load & Fly Bug Fixed]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local camera = Workspace.CurrentCamera
 local character = player.Character or player.CharacterAdded:Wait()
 local humanoid = character:WaitForChild("Humanoid", 10)
 
--- --- DEĞİŞKENLER VE AYARLAR ---
+-- --- DEĞİŞKENLER VE AYARLAR (HEPSİ KAPALI BAŞLAR) ---
 local currentSpeed = 16
 local currentJump = 50
 local isInfJumpEnabled = false
@@ -98,15 +98,27 @@ pcall(function()
 	fovCircle.Visible = false
 end)
 
--- --- FLY SYSTEM ---
+-- --- FLY SYSTEM (BUG-FREE ENGINE) ---
 local flyGyro, flyVelocity
 
 local function disableFly()
 	flyActive = false
-	if flyGyro then flyGyro:Destroy() flyGyro = nil end
-	if flyVelocity then flyVelocity:Destroy() flyVelocity = nil end
-	if character and character:FindFirstChildOfClass("Humanoid") then
-		character:FindFirstChildOfClass("Humanoid").PlatformStand = false
+	if flyGyro then pcall(function() flyGyro:Destroy() end) flyGyro = nil end
+	if flyVelocity then pcall(function() flyVelocity:Destroy() end) flyVelocity = nil end
+	
+	if character then
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for _, child in pairs(hrp:GetChildren()) do
+				if child.Name == "UmutFlyGyro" or child.Name == "UmutFlyVelocity" then
+					pcall(function() child:Destroy() end)
+				end
+			end
+		end
+		local hum = character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = false
+		end
 	end
 end
 
@@ -124,6 +136,7 @@ local function toggleFly()
 		if flyActive then
 			disableFly()
 		else
+			disableFly() -- Önceki kalıntıları temizle
 			flyActive = true
 			hum.PlatformStand = true
 
@@ -306,7 +319,7 @@ Tabs.Player:AddToggle("NoclipToggle", {
 	end
 })
 
--- --- VISUALS TAB ---
+-- --- VISUALS TAB (TAMAMI SIFIR KAPALI) ---
 Tabs.Visuals:AddToggle("BoxESP", {
 	Title = "2D Box ESP",
 	Default = false,
@@ -367,8 +380,10 @@ Tabs.Visuals:AddToggle("Fullbright", {
 		isFullBrightEnabled = Value
 		if not Value then
 			pcall(function()
-				Lighting.Ambient = origAmbient Lighting.OutdoorAmbient = origOutdoorAmbient
-				Lighting.Brightness = origBrightness Lighting.ClockTime = origClockTime
+				Lighting.Ambient = origAmbient 
+				Lighting.OutdoorAmbient = origOutdoorAmbient
+				Lighting.Brightness = origBrightness 
+				Lighting.ClockTime = origClockTime
 			end)
 		end
 	end
@@ -497,7 +512,7 @@ Tabs.MM2:AddToggle("MM2KillAll", {
 })
 
 Tabs.MM2:AddToggle("MM2Coin", {
-	Title = "Legit Coin Farm (Fix Yemiş Versiyon)",
+	Title = "Legit Coin Farm",
 	Default = false,
 	Callback = function(Value)
 		isAutoCoinEnabled = Value
@@ -524,7 +539,7 @@ Tabs.BaB:AddSlider("BabWaitSlider", {
 	end
 })
 
--- --- MENU KEYBIND KAPANMA BUGU FIX ---
+-- --- MENU KEYBIND SYSTEM ---
 local menuToggleKey = Enum.KeyCode.RightShift
 
 local MenuKeybind = Tabs.Settings:AddKeybind("MenuToggleKey", {
@@ -532,7 +547,6 @@ local MenuKeybind = Tabs.Settings:AddKeybind("MenuToggleKey", {
 	Mode = "Toggle",
 	Default = "RightShift",
 	Callback = function(Value)
-		-- Keybind güncellendiğinde burası tetiklenir
 	end
 })
 
@@ -576,7 +590,7 @@ Tabs.Settings:AddButton({
 	end
 })
 
--- --- GÜNCELLENMİŞ MM2 COIN FARM MOTORU (GÜÇLENDİRİLMİŞ DETEKSİYON) ---
+-- --- MM2 COIN FARM MOTORU ---
 task.spawn(function()
 	while _G._UmutsRunning do
 		task.wait(0.1)
@@ -585,7 +599,6 @@ task.spawn(function()
 				local hrp = character.HumanoidRootPart
 				local targetCoins = {}
 
-				-- Haritada geçen coin, CoinContainer veya TouchInterest barındıran tüm parçaları tara
 				for _, obj in pairs(Workspace:GetDescendants()) do
 					if obj:IsA("BasePart") then
 						if obj.Name == "Coin" or obj.Name == "CoinServer" or obj.Parent.Name == "CoinContainer" or obj:FindFirstChildOfClass("TouchTransmitter") then
@@ -611,7 +624,6 @@ task.spawn(function()
 
 				if closestCoin then
 					hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-					-- Paranın tam içine değil, biraz üstüne ışınlan (yukarı fırlama engeli)
 					hrp.CFrame = closestCoin.CFrame + Vector3.new(0, 1.2, 0)
 					task.wait(0.15)
 				end
@@ -662,11 +674,11 @@ player.CharacterAdded:Connect(function(newChar)
 	disableFly()
 end)
 
--- --- FLY MOTORU ---
+-- --- FLY MOTORU (HIZ & TEMİZLEME MOTORU DÜZELTİLDİ) ---
 RunService.RenderStepped:Connect(function()
 	if _G._UmutsRunning and flyActive and isFlyEnabled and character and character:FindFirstChild("HumanoidRootPart") then
 		local hrp = character.HumanoidRootPart
-		if flyGyro and flyVelocity then
+		if flyGyro and flyVelocity and flyGyro.Parent and flyVelocity.Parent then
 			flyGyro.cframe = camera.CFrame
 			
 			local moveDir = Vector3.new()
@@ -679,6 +691,8 @@ RunService.RenderStepped:Connect(function()
 			
 			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
 			flyVelocity.velocity = moveDir * flySpeed
+		else
+			disableFly()
 		end
 	elseif flyActive and not isFlyEnabled then
 		disableFly()
