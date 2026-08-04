@@ -1,4 +1,4 @@
--- -UmutCheatsEz!- [Fluent UI Edition - Lag-Free Coin Farm]
+-- -UmutCheatsEz!- [Fluent UI Edition - Fixes for Coin Farm & Menu Keybind]
 local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
 
 local Players = game:GetService("Players")
@@ -6,7 +6,6 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -99,7 +98,7 @@ pcall(function()
 	fovCircle.Visible = false
 end)
 
--- --- FLY SYSTEM (BodyVelocity + Dynamic Gyro) ---
+-- --- FLY SYSTEM ---
 local flyGyro, flyVelocity
 
 local function disableFly()
@@ -113,7 +112,7 @@ end
 
 local function toggleFly()
 	if not isFlyEnabled then 
-		if flyActive then disableFly() end
+		disableFly()
 		return 
 	end
 	
@@ -151,8 +150,7 @@ local Window = Fluent:CreateWindow({
 	TabWidth = 160,
 	Size = UDim2.fromOffset(580, 460),
 	Acrylic = false,
-	Theme = "Dark",
-	MinimizeKey = Enum.KeyCode.RightControl
+	Theme = "Dark"
 })
 
 local Tabs = {
@@ -234,7 +232,7 @@ Tabs.Main:AddToggle("FlyToggle", {
 	Default = false,
 	Callback = function(Value)
 		isFlyEnabled = Value
-		if not Value and flyActive then
+		if not Value then
 			disableFly()
 		end
 	end
@@ -499,7 +497,7 @@ Tabs.MM2:AddToggle("MM2KillAll", {
 })
 
 Tabs.MM2:AddToggle("MM2Coin", {
-	Title = "Legit Coin Farm (Güvenli & Kasmasız)",
+	Title = "Legit Coin Farm (Fix Yemiş Versiyon)",
 	Default = false,
 	Callback = function(Value)
 		isAutoCoinEnabled = Value
@@ -526,56 +524,31 @@ Tabs.BaB:AddSlider("BabWaitSlider", {
 	end
 })
 
--- --- VISUALS ESP CACHE ENGINE ---
-local espCache = {}
+-- --- MENU KEYBIND KAPANMA BUGU FIX ---
+local menuToggleKey = Enum.KeyCode.RightShift
 
-local function createEspDrawings(targetPlayer)
-	local drawings = {
-		box = Drawing.new("Square"),
-		line = Drawing.new("Line"),
-		name = Drawing.new("Text")
-	}
-
-	drawings.box.Thickness = 1.5
-	drawings.box.Filled = false
-	drawings.box.Visible = false
-
-	drawings.line.Thickness = 1
-	drawings.line.Visible = false
-
-	drawings.name.Size = 13
-	drawings.name.Center = true
-	drawings.name.Outline = true
-	drawings.name.Visible = false
-
-	espCache[targetPlayer] = drawings
-end
-
-local function removeEspDrawings(targetPlayer)
-	if espCache[targetPlayer] then
-		pcall(function()
-			espCache[targetPlayer].box:Remove()
-			espCache[targetPlayer].line:Remove()
-			espCache[targetPlayer].name:Remove()
-		end)
-		espCache[targetPlayer] = nil
+local MenuKeybind = Tabs.Settings:AddKeybind("MenuToggleKey", {
+	Title = "Menü Aç / Kapat Tuşu",
+	Mode = "Toggle",
+	Default = "RightShift",
+	Callback = function(Value)
+		-- Keybind güncellendiğinde burası tetiklenir
 	end
-end
+})
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == MenuKeybind.Value or input.KeyCode == menuToggleKey or input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.RightControl then
+		if Window and Window.Root then
+			Window.Root.Visible = not Window.Root.Visible
+		end
+	end
+end)
 
 -- --- UNLOAD & CLEANUP FUNCTION ---
 local function unloadCheat()
 	_G._UmutsRunning = false
 	disableFly()
-
-	for p, _ in pairs(espCache) do
-		removeEspDrawings(p)
-	end
-
-	for _, p in pairs(Players:GetPlayers()) do
-		if p.Character and p.Character:FindFirstChild("ChamsHighlight") then
-			p.Character.ChamsHighlight:Destroy()
-		end
-	end
 
 	if fovCircle then fovCircle:Remove() end
 	camera.FieldOfView = 70
@@ -596,22 +569,56 @@ local function unloadCheat()
 	Fluent:Destroy()
 end
 
--- --- AYARLAR TAB ---
-Tabs.Settings:AddKeybind("MenuToggleKey", {
-	Title = "Menü Aç / Kapat Tuşu",
-	Mode = "Toggle",
-	Default = "RightControl",
-	Callback = function(Value)
-		Window:Minimize()
-	end
-})
-
 Tabs.Settings:AddButton({
 	Title = "Unload Menu (Her Şeyi Kapat)",
 	Callback = function()
 		unloadCheat()
 	end
 })
+
+-- --- GÜNCELLENMİŞ MM2 COIN FARM MOTORU (GÜÇLENDİRİLMİŞ DETEKSİYON) ---
+task.spawn(function()
+	while _G._UmutsRunning do
+		task.wait(0.1)
+		if isAutoCoinEnabled and character and character:FindFirstChild("HumanoidRootPart") then
+			pcall(function()
+				local hrp = character.HumanoidRootPart
+				local targetCoins = {}
+
+				-- Haritada geçen coin, CoinContainer veya TouchInterest barındıran tüm parçaları tara
+				for _, obj in pairs(Workspace:GetDescendants()) do
+					if obj:IsA("BasePart") then
+						if obj.Name == "Coin" or obj.Name == "CoinServer" or obj.Parent.Name == "CoinContainer" or obj:FindFirstChildOfClass("TouchTransmitter") then
+							if obj.Name:lower():find("coin") or (obj.Parent and obj.Parent.Name:lower():find("coin")) then
+								table.insert(targetCoins, obj)
+							end
+						end
+					end
+				end
+
+				local closestCoin = nil
+				local minDistance = math.huge
+
+				for _, coin in pairs(targetCoins) do
+					if coin and coin.Parent then
+						local dist = (hrp.Position - coin.Position).Magnitude
+						if dist < minDistance then
+							minDistance = dist
+							closestCoin = coin
+						end
+					end
+				end
+
+				if closestCoin then
+					hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					-- Paranın tam içine değil, biraz üstüne ışınlan (yukarı fırlama engeli)
+					hrp.CFrame = closestCoin.CFrame + Vector3.new(0, 1.2, 0)
+					task.wait(0.15)
+				end
+			end)
+		end
+	end
+end)
 
 -- --- KLAVYE DÖNGÜLERİ ---
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -621,8 +628,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		aimbotActive = true
 	end
 
-	if not processed and input.KeyCode == flyKeyCode and isFlyEnabled then
-		toggleFly()
+	if not processed and input.KeyCode == flyKeyCode then
+		if isFlyEnabled then
+			toggleFly()
+		else
+			disableFly()
+		end
 	end
 
 	if processed then return end
@@ -669,53 +680,8 @@ RunService.RenderStepped:Connect(function()
 			hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
 			flyVelocity.velocity = moveDir * flySpeed
 		end
-	end
-end)
-
--- --- MM2 YENİLENMİŞ LAKTIK-SIZ ULTRA COIN FARM ---
-task.spawn(function()
-	while _G._UmutsRunning do
-		task.wait(0.1)
-		if isAutoCoinEnabled and character and character:FindFirstChild("HumanoidRootPart") then
-			pcall(function()
-				local hrp = character.HumanoidRootPart
-				local coinContainer = Workspace:FindFirstChild("CoinContainer", true) or Workspace:FindFirstChild("CoinServer", true)
-				
-				local targetCoins = {}
-				if coinContainer then
-					for _, v in pairs(coinContainer:GetChildren()) do
-						if v:IsA("BasePart") and v.Name == "Coin" then
-							table.insert(targetCoins, v)
-						end
-					end
-				else
-					-- Container yoksa haritada sadece coin arar (Kasmasın diye sınırlı tarar)
-					for _, v in pairs(Workspace:GetChildren()) do
-						if v.Name == "Coin" and v:IsA("BasePart") then
-							table.insert(targetCoins, v)
-						end
-					end
-				end
-
-				local closestCoin = nil
-				local minDistance = math.huge
-
-				for _, coin in pairs(targetCoins) do
-					local dist = (hrp.Position - coin.Position).Magnitude
-					if dist < minDistance then
-						minDistance = dist
-						closestCoin = coin
-					end
-				end
-
-				if closestCoin then
-					-- Yukarı fırlamasın diye 1.5 stud yukarısına ve tam hizasına yumuşak ışınlar
-					hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
-					hrp.CFrame = closestCoin.CFrame + Vector3.new(0, 1.2, 0)
-					task.wait(0.2)
-				end
-			end)
-		end
+	elseif flyActive and not isFlyEnabled then
+		disableFly()
 	end
 end)
 
@@ -884,99 +850,6 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 end)
-
--- VISUALS ENGINE
-RunService.RenderStepped:Connect(function()
-	if not _G._UmutsRunning then return end
-
-	local defaultColor = Color3.fromRGB(255, 0, 0)
-	if espColorMode == "Yeşil" then defaultColor = Color3.fromRGB(0, 255, 0)
-	elseif espColorMode == "Mavi" then defaultColor = Color3.fromRGB(0, 150, 255)
-	elseif espColorMode == "Rengarenk" then
-		rainbowHue = (rainbowHue + 0.005) % 1
-		defaultColor = Color3.fromHSV(rainbowHue, 1, 1)
-	end
-
-	for _, p in pairs(Players:GetPlayers()) do
-		if p ~= player then
-			if not espCache[p] then createEspDrawings(p) end
-			local d = espCache[p]
-
-			if p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character:FindFirstChild("Humanoid") and p.Character.Humanoid.Health > 0 then
-				local hrp = p.Character.HumanoidRootPart
-				local pos, onScreen = camera:WorldToViewportPoint(hrp.Position)
-
-				local color = defaultColor
-				local roleText = ""
-
-				if isMM2EspEnabled then
-					local roleName, roleColor = getMM2Role(p)
-					color = roleColor
-					roleText = " [" .. roleName .. "]"
-				end
-
-				if onScreen then
-					local scale = 1000 / pos.Z
-					local boxWidth, boxHeight = 2.5 * scale, 4 * scale
-
-					if isEspBoxEnabled or isMM2EspEnabled then
-						d.box.Size = Vector2.new(boxWidth, boxHeight)
-						d.box.Position = Vector2.new(pos.X - boxWidth / 2, pos.Y - boxHeight / 2)
-						d.box.Color = color
-						d.box.Visible = true
-					else
-						d.box.Visible = false
-					end
-
-					if isEspLinesEnabled then
-						d.line.From = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y)
-						d.line.To = Vector2.new(pos.X, pos.Y)
-						d.line.Color = color
-						d.line.Visible = true
-					else
-						d.line.Visible = false
-					end
-
-					if isNameEspEnabled or isMM2EspEnabled then
-						d.name.Position = Vector2.new(pos.X, pos.Y - boxHeight / 2 - 15)
-						d.name.Text = p.DisplayName .. roleText
-						d.name.Color = color
-						d.name.Visible = true
-					else
-						d.name.Visible = false
-					end
-
-					if isChamsEnabled then
-						if not p.Character:FindFirstChild("ChamsHighlight") then
-							local hl = Instance.new("Highlight")
-							hl.Name = "ChamsHighlight"
-							hl.FillColor = color
-							hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-							hl.FillTransparency = 0.5
-							hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-							hl.Parent = p.Character
-						else
-							p.Character.ChamsHighlight.FillColor = color
-						end
-					else
-						if p.Character:FindFirstChild("ChamsHighlight") then p.Character.ChamsHighlight:Destroy() end
-					end
-
-				else
-					d.box.Visible = false
-					d.line.Visible = false
-					d.name.Visible = false
-				end
-			else
-				d.box.Visible = false
-				d.line.Visible = false
-				d.name.Visible = false
-			end
-		end
-	end
-end)
-
-Players.PlayerRemoving:Connect(removeEspDrawings)
 
 -- LIGHTING ENGINE
 task.spawn(function()
